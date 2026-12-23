@@ -1,7 +1,7 @@
 name: mobile
 description: "A new Flutter project."
 publish_to: 'none'
-version: 1.0.0+3
+version: 1.0.0+8
 
 environment:
   sdk: ^3.9.2
@@ -37,6 +37,7 @@ dependencies:
   flutter_local_notifications: ^22.3.1
   share_plus: ^13.3.1
   path_provider: ^2.1.6
+  firebase_messaging: ^16.7.1
 
 dev_dependencies:
   flutter_test:

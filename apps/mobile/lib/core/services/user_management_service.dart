@@ -29,14 +29,12 @@ class AppUser {
 class UserManagementService {
   static final _db = FirebaseFirestore.instance;
 
-  /// ADMIN ONLY (dijaga Firestore Rules) — ambil semua user
   static Stream<List<AppUser>> watchAllUsers() {
     return _db.collection('users').snapshots().map(
           (snap) => snap.docs.map((d) => AppUser.fromDoc(d)).toList(),
         );
   }
 
-  /// ADMIN ONLY — assign role & installationId ke user tertentu
   static Future<void> updateUser({
     required String uid,
     String? role,
@@ -51,8 +49,6 @@ class UserManagementService {
     );
   }
 
-  /// ADMIN ONLY — ambil daftar installationId yang sudah ada,
-  /// buat dropdown pilihan (bukan bikin baru)
   static Future<List<String>> listInstallationIds() async {
     final snap = await _db.collection('installations').get();
     return snap.docs.map((d) => d.id).toList();

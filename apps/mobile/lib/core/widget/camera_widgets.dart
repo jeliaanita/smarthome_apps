@@ -1,7 +1,3 @@
-// Kamera ringan seperti openHAB: thumbnail snapshot di kartu, tap langsung
-// live (MJPEG) tanpa tombol play & tanpa menunggu HLS. Kalau MJPEG gagal,
-// otomatis turun ke snapshot yang diperbarui terus (±1 fps).
-// Taruh di: lib/core/widgets/camera_widgets.dart
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -95,7 +91,6 @@ class _CameraThingCardState extends State<CameraThingCard> {
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white38)),
             ),
-          // gradien agar judul terbaca
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -235,7 +230,6 @@ class _CameraLiveDialogState extends State<CameraLiveDialog> {
         throw Exception('HTTP ${resp.statusCode}');
       }
 
-      // Parser MJPEG: cari penanda JPEG awal (FFD8) dan akhir (FFD9).
       var data = Uint8List(0);
       await for (final chunk in resp.stream) {
         if (_disposed) return;
@@ -251,14 +245,13 @@ class _CameraLiveDialogState extends State<CameraLiveDialog> {
           if (!gotFrame) { gotFrame = true; _set(_CamState.liveMjpeg); }
           data = data.sublist(e + 2);
         }
-        if (data.length > 3 * 1024 * 1024) data = Uint8List(0); // jaga memori
+        if (data.length > 3 * 1024 * 1024) data = Uint8List(0); 
       }
       throw Exception('stream berhenti');
     } catch (e) {
       _watchdog?.cancel();
       if (_disposed) return;
       if (gotFrame && _attempt < 3) {
-        // sempat jalan lalu putus → sambung ulang
         await Future.delayed(const Duration(seconds: 1));
         return _connectMjpeg();
       }
@@ -273,7 +266,6 @@ class _CameraLiveDialogState extends State<CameraLiveDialog> {
     return -1;
   }
 
-  // Fallback: snapshot berulang (±1 fps) — tetap "hidup" walau MJPEG tak ada.
   Future<void> _startSnapshotFallback() async {
     _stop();
     if (_disposed) return;
@@ -310,7 +302,7 @@ class _CameraLiveDialogState extends State<CameraLiveDialog> {
                     'satu jaringan dengan server.'
                 : 'Kamera offline di openHAB. Periksa daya/jaringan kamera.');
       } else if (fails >= 4) {
-        _set(_CamState.connecting); // sempat tampil, lalu putus
+        _set(_CamState.connecting); 
       }
     }
 

@@ -31,7 +31,6 @@ class InstallationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Dipanggil admin setelah simpan config baru — refresh in-memory state
   Future<void> saveConfig({
     required String openhabUrl,
     String? apiToken,
@@ -48,7 +47,7 @@ class InstallationProvider extends ChangeNotifier {
       username: username,
       password: password,
     );
-    await load(); // refresh
+    await load(); 
   }
 
   void reset() {

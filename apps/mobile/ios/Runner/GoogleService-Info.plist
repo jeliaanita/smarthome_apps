@@ -3,9 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>403758366529-smjmomdsaukl77vc2707r8sthpjhd164.apps.googleusercontent.com</string>
+	<string>403758366529-44pv8it8t9m9mmssd8d3i6biqjhekheq.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.403758366529-smjmomdsaukl77vc2707r8sthpjhd164</string>
+	<string>com.googleusercontent.apps.403758366529-44pv8it8t9m9mmssd8d3i6biqjhekheq</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>403758366529-n0os8qmuus66r5er1vb77s26k03v0r68.apps.googleusercontent.com</string>
 	<key>API_KEY</key>
 	<string>AIzaSyBytdlSKpyDkPC9qvdOLliP6mafHc6ZzrI</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +15,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.paditech.mobile</string>
+	<string>com.paditech.philoin</string>
 	<key>PROJECT_ID</key>
 	<string>philoin-23067</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +31,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:403758366529:ios:47a09cb3ec4b6480dbebc0</string>
+	<string>1:403758366529:ios:579467fd4c7684c1dbebc0</string>
 </dict>
 </plist>

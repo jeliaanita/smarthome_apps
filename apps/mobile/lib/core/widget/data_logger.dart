@@ -1,13 +1,3 @@
-// lib/core/widgets/data_logger.dart
-//
-// Data Logger reusable berbasis openHAB Persistence API.
-// Dipakai di halaman Energy 1 Phase, 3 Phase, dan bisa dipasang di sensor lain
-// (suhu, kelembapan, asap, dst) cukup dengan mendefinisikan daftar LoggerSeries.
-//
-// Tipe data yang didukung (LoggerKind):
-//   gauge      -> nilai numerik sesaat (daya, tegangan, suhu, kelembapan)  => grafik garis
-//   cumulative -> meter kumulatif (kWh)                                    => grafik batang pemakaian
-//   binary     -> status ON/OFF, alarm asap, pintu                         => linimasa kejadian
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -37,16 +27,9 @@ class LoggerSeries {
   /// Pengali nilai mentah -> nilai tampil (mis. Watt -> kW = 0.001, PF 0.97 -> % = 100).
   final double scale;
   final int decimals;
-
-  /// Jeda rekam yang diharapkan. Kalau diisi, jeda data yang lebih lama dari
-  /// 3x nilai ini ditandai di grafik. Biarkan null untuk persistence
-  /// "everyChange" (jeda panjang di sana normal).
   final Duration? expectedInterval;
-
-  /// Setelah berapa lama tanpa data baru dianggap "data berhenti masuk".
   final Duration staleAfter;
 
-  // Khusus binary
   final String activeLabel;
   final String inactiveLabel;
 
@@ -70,9 +53,6 @@ class LoggerSeries {
   });
 }
 
-/// Mengembalikan list mentah `[{time: epochMs, state: "..."}]` dari persistence.
-/// Return null = Item belum ditemukan / persistence belum aktif.
-/// Boleh throw [LoggerException] dengan pesan yang ramah pengguna.
 typedef LoggerFetcher = Future<List<Map<String, dynamic>>?> Function(
     LoggerSeries series, DateTime start, DateTime end);
 
@@ -83,7 +63,6 @@ class LoggerException implements Exception {
   String toString() => message;
 }
 
-/// Fetcher siap pakai untuk openHAB REST. [itemNameOf] memetakan series ke nama Item.
 LoggerFetcher openHabLoggerFetcher({
   required String Function() baseUrl,
   required Map<String, String> Function() headers,
@@ -200,7 +179,7 @@ class _DataLoggerCardState extends State<DataLoggerCard> {
   DateTime _to = DateTime.now();
   int _reqId = 0;
 
-  double? _touch; // 0..1 posisi sentuhan di grafik
+  double? _touch; 
   bool _showRaw = false;
 
   @override

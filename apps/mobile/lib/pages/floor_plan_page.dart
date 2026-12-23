@@ -18,8 +18,8 @@ import 'package:mobile/core/models/power_meter_data.dart';
 import 'package:mobile/core/widget/camera_widgets.dart';
 import 'package:mobile/core/services/openhab_power_meter_service.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
-import 'package:mobile/core/providers/role_provider.dart'; // [MAPPING]
-import 'package:mobile/pages/map_thing_to_room_page.dart'; // [MAPPING]
+import 'package:mobile/core/providers/role_provider.dart'; 
+import 'package:mobile/pages/map_thing_to_room_page.dart'; 
 import 'package:mobile/core/widget/ac_unit_widgets.dart';
 
 class _NavItem {
@@ -50,8 +50,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
   Timer? _statusRefreshTimer;
   Map<String, double> _ohItems = {};
 
-  // ── Data power meter dari OpenHabPowerMeterService (sumber yang sama
-  // dengan energy_page.dart). Dijumlahkan dari semua meter 1-fasa. ──
   final _meterSvc = OpenHabPowerMeterService.instance;
 
   Iterable<PowerMeterData> get _meters =>
@@ -86,17 +84,11 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ctrl.addListener(_onCtrlUpdate);
-    // _ctrl.initialize() DIHAPUS — controller sudah diinisialisasi
-    // dari login_page.dart sesuai akun yang login.
     _loadScenes();
     _loadOpenHABItems();
     _loadWeeklyConsumption();
 
     _startMeterService();
-
-    // Refresh berkala status perangkat, supaya tetap real-time terutama
-    // untuk penggunaan di iPad/wall panel yang menyala terus tanpa
-    // interaksi manual (tidak mengandalkan tap tombol Refresh saja).
     _statusRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && _ctrl.isConnected) _ctrl.loadItems();
     });
@@ -152,9 +144,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     }
   }
 
-  // Ambil histori 7 hari terakhir dari openHAB Persistence API.
-  // Item 'pow_test_mqtt_Energy_Today' reset tiap tengah malam dan naik
-  // sepanjang hari, jadi nilai TERTINGGI per hari = total konsumsi hari itu.
   Future<void> _loadWeeklyConsumption() async {
     setState(() => _weeklyLoading = true);
     try {
@@ -182,8 +171,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
       if (res.statusCode == 200 && mounted) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
         final points = (body['data'] as List? ?? []).cast<Map<String, dynamic>>();
-
-        // Kelompokkan per tanggal kalender, ambil nilai maksimum tiap hari.
         final maxPerDay = <String, double>{};
         for (final p in points) {
           final t = DateTime.fromMillisecondsSinceEpoch((p['time'] as num).toInt());
@@ -201,7 +188,7 @@ class _FloorPlanPageState extends State<FloorPlanPage>
           final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: i));
           final key = '${day.year}-${day.month}-${day.day}';
           values.add(maxPerDay[key] ?? 0);
-          labels.add(dayNames[day.weekday % 7]); // weekday: Mon=1..Sun=7
+          labels.add(dayNames[day.weekday % 7]); 
         }
 
         setState(() {
@@ -221,10 +208,34 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     if (state == AppLifecycleState.resumed) _refreshAll();
   }
 
+  bool _isRefreshing = false;
   Future<void> _refreshAll() async {
+    if (!mounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _ctrl.loadItems();
+      await Future.wait([
+        _loadOpenHABItems(),
+        _loadWeeklyConsumption(),
+        if (_scenes.isEmpty) _loadScenes(),
+      ]);
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
+  Future<void> _refreshWithFeedback() async {
+    await _refreshAll();
     if (!mounted) return;
-    await _ctrl.loadItems();
-    await _loadOpenHABItems();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(_ctrl.isConnected
+            ? 'Data diperbarui'
+            : 'Belum terhubung ke openHAB — periksa koneksi lalu coba lagi'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ));
   }
 
   @override
@@ -327,9 +338,10 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     return Row(children: [
       GestureDetector(
         onTap: () => Navigator.pop(context),
+        behavior: HitTestBehavior.opaque,
         child: SizedBox(
-            width: 24,
-            height: 24,
+            width: 44,
+            height: 44,
             child: Center(
                 child: FaIcon(FontAwesomeIcons.arrowLeft,
                     size: 18, color: textColor))),
@@ -344,17 +356,24 @@ class _FloorPlanPageState extends State<FloorPlanPage>
                   height: 1.34,
                   color: textColor))),
       GestureDetector(
-        onTap: _refreshAll,
+        onTap: _isRefreshing ? null : _refreshWithFeedback,
+        behavior: HitTestBehavior.opaque,
         child: Stack(children: [
           SizedBox(
-              width: 24,
-              height: 24,
+              width: 44,
+              height: 44,
               child: Center(
-                  child: FaIcon(FontAwesomeIcons.arrowsRotate,
-                      size: 16, color: textColor))),
+                  child: _isRefreshing
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: textColor))
+                      : FaIcon(FontAwesomeIcons.arrowsRotate,
+                          size: 16, color: textColor))),
           Positioned(
-              right: 0,
-              top: 0,
+              right: 10,
+              top: 10,
               child: Container(
                 width: 8,
                 height: 8,
@@ -422,50 +441,12 @@ class _FloorPlanPageState extends State<FloorPlanPage>
               width: double.infinity,
               height: 220,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                    width: double.infinity,
-                    height: 220,
-                    color: isDark
-                        ? const Color(0xFF3F3F46)
-                        : const Color(0xFFF0EDE8),
-                    child: const Center(
-                        child: Icon(Icons.map_outlined,
-                            size: 64, color: Colors.grey)),
-                  )),
+              errorBuilder: (_, __, ___) =>
+                  _FloorPlanPlaceholder(isDark: isDark, height: 220)),
           ),
         )
         else
-          SizedBox(
-            width: double.infinity,
-            height: 100,
-            child: InteractiveViewer(
-              minScale: 1.0,
-              maxScale: 4.0,
-              child: Container(
-              width: double.infinity,
-              height: 100,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF3F3F46) : const Color(0xFFF0EDE8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FaIcon(FontAwesomeIcons.mapLocationDot,
-                      size: 18,
-                      color: isDark ? Colors.white38 : const Color(0xFF71717A)),
-                  const SizedBox(width: 8),
-                  // Text('Floor plan segera hadir',
-                  //     style: TextStyle(
-                  //         fontFamily: 'Inter',
-                  //         fontWeight: FontWeight.w500,
-                  //         fontSize: 13,
-                  //         color: isDark ? Colors.white38 : const Color(0xFF71717A))),
-                ],
-              ),
-            ),
-          ),
-        ),
+          _FloorPlanPlaceholder(isDark: isDark, height: 128),
         ]),
       );
     }
@@ -619,6 +600,40 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     );
   }
 
+  static final _numRe = RegExp(r'-?\d+(?:[.,]\d+)?');
+  static final _tempNameRe = RegExp(r'temp|suhu');
+  static final _notRoomTempRe = RegExp(r'set|target|offset|attempt|tempo');
+
+  double? _numberOf(OpenHABItem i) {
+    final v = i.numericValue;
+    if (v != null) return v;
+    final m = _numRe.firstMatch(i.state ?? '');
+    return m == null ? null : double.tryParse(m.group(0)!.replaceAll(',', '.'));
+  }
+
+  double? _roomTemperature(List<OpenHABItem> locItems) {
+    final values = <double>[];
+    final used = <String>{};
+
+    void add(OpenHABItem? i) {
+      if (i == null || !used.add(i.name)) return;
+      final v = _numberOf(i);
+      if (v != null && v > -40 && v < 100) values.add(v);
+    }
+
+    for (final u in _locAcUnits) {
+      final n = u.roomTempItem;
+      if (n != null) add(_ctrl.getItem(n));
+    }
+    for (final i in locItems) {
+      if (!i.isNumber) continue;
+      final key = '${i.name} ${i.label}'.toLowerCase();
+      if (_tempNameRe.hasMatch(key) && !_notRoomTempRe.hasMatch(key)) add(i);
+    }
+    if (values.isEmpty) return null;
+    return values.reduce((a, b) => a + b) / values.length;
+  }
+
   Widget _buildStatsRow(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final locItems = _getLocItems();
@@ -633,15 +648,8 @@ class _FloorPlanPageState extends State<FloorPlanPage>
       return false;
     }).length;
 
-    final tempItem = locItems
-        .where((i) =>
-            i.isNumber &&
-            (i.name.toLowerCase().contains('temp') ||
-                i.label.toLowerCase().contains('temp')))
-        .firstOrNull;
-    final tempStr = tempItem?.numericValue != null
-        ? '${tempItem!.numericValue!.toStringAsFixed(1)}°C'
-        : '–';
+    final temp = _roomTemperature(locItems);
+    final tempStr = temp != null ? '${temp.toStringAsFixed(1)}°C' : '–';
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -668,14 +676,16 @@ class _FloorPlanPageState extends State<FloorPlanPage>
               const Color(0xFFF31260), context),
           _buildStatDivider(context),
           _buildStatItem(
-              'Temperature', tempStr, const Color(0xFF0088FF), context),
+              'Temperature', tempStr, const Color(0xFF0088FF), context,
+              caption: temp == null ? 'Tidak ada sensor' : null),
         ]),
       ),
     );
   }
 
   Widget _buildStatItem(
-      String label, String value, Color valueColor, BuildContext context) {
+      String label, String value, Color valueColor, BuildContext context,
+      {String? caption}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
         child: Column(
@@ -700,6 +710,13 @@ class _FloorPlanPageState extends State<FloorPlanPage>
                 fontSize: 16,
                 letterSpacing: -0.176,
                 color: valueColor)),
+        if (caption != null)
+          Text(caption,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 9,
+                  color: isDark ? Colors.white30 : const Color(0xFF9E9E9E))),
       ],
     ));
   }
@@ -928,13 +945,12 @@ class _FloorPlanPageState extends State<FloorPlanPage>
                       : const Color(0xFF71717A))),
         ]),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          // [MAPPING] Tambah device ke ruangan ini (admin saja)
           if (context.watch<RoleProvider>().isAdmin) ...[
             _buildAddDeviceButton(),
             const SizedBox(width: 8),
           ],
           GestureDetector(
-            onTap: () => _ctrl.loadItems(),
+            onTap: _isRefreshing ? null : _refreshWithFeedback,
             child: Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -959,8 +975,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
       ],
     );
   }
-
-  // [MAPPING] Pilih Thing -> wizard, ruangan aktif sudah terpilih.
   Future<void> _addDeviceToCurrentRoom() async {
     final saved = await openThingMapper(
       context,
@@ -991,11 +1005,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
       ),
     );
   }
-
-  /// Kamera muncul otomatis dari Things binding IP Camera — dikelompokkan
-  /// pakai field "location" Thing (bukan groupNames Item). Selector-nya
-  /// pakai pola pill oranye + bottom sheet yang sama kayak _buildFloorChip
-  /// biar konsisten sama filter lokasi lain di halaman ini.
   Widget _buildCameraSection(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cameras = _camerasForLocation;
@@ -1039,10 +1048,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
       ],
     );
   }
-
-  /// Label grup Thing kamera lewat Semantic Model (lihat
-  /// OpenHABController.locationForThing) — fallback 'Lainnya' kalau
-  /// Item di balik channel-nya belum masuk Group Location manapun.
   String _cameraGroupLabel(OHThing thing) =>
       _ctrl.locationForThing(thing) ?? 'Lainnya';
 
@@ -1185,13 +1190,10 @@ class _FloorPlanPageState extends State<FloorPlanPage>
         ? _ctrl.getItemsForLocation(_locationRawName)
         : _ctrl.items;
   }
-
-  // ── Tampilan device ringkas (sama dengan Home) ─────────────────────
   bool _isSupportedItem(OpenHABItem i) =>
       i.isSwitch || i.isDimmer || i.type == 'Player' || i.isColor ||
       i.isContact || i.isRollershutter || i.isImage || i.isString;
 
-  /// Item yang sudah tampil di kartu/detail AC — disembunyikan dari grid.
   Set<String> get _acItemNames {
     final names = <String>{};
     for (final u in _ctrl.acUnits) {
@@ -1206,8 +1208,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     return names;
   }
 
-  /// Hanya Item yang benar-benar anggota ruangan terpilih (termasuk
-  /// sub-lokasinya), tanpa Item AC & tipe yang tidak didukung.
   List<OpenHABItem> get _displayItems {
     final acNames = _acItemNames;
     return _getLocItems()
@@ -1241,8 +1241,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     }
     return _floorIconForKey(items.first.iconKey);
   }
-
-  /// Detail satu perangkat: HANYA fungsi milik ruangan ini.
   void _showEquipmentDetail(BuildContext context, String key) {
     showModalBottomSheet(
       context: context,
@@ -1329,7 +1327,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // AC: kartu lebar penuh (sama seperti Home), di atas grid.
         for (final unit in acUnits) ...[
           AcUnitSummaryCard(unit: unit, ctrl: _ctrl),
           const SizedBox(height: 12),
@@ -1409,7 +1406,6 @@ class _FloorPlanPageState extends State<FloorPlanPage>
                     ? Colors.white38
                     : const Color(0xFF71717A),
                 height: 1.5)),
-        // [MAPPING] CTA menggantikan arahan "buka openHAB"
         if (context.watch<RoleProvider>().isAdmin) ...[
           const SizedBox(height: 14),
           ElevatedButton.icon(
@@ -1585,12 +1581,10 @@ class _FloorPlanPageState extends State<FloorPlanPage>
           return GestureDetector(
             onTap: () {
               if (isSelected) return;
-              // Kembali ke root (Home) dulu, baru push tujuan — supaya
-              // hasil navigasi konsisten berapapun dalamnya stack saat ini.
               Navigator.popUntil(context, (route) => route.isFirst);
               switch (i) {
                 case 0:
-                  break; // sudah di Home setelah popUntil
+                  break; 
                 case 1:
                   Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const EnergyPage()));
@@ -1793,13 +1787,9 @@ class _FloorPlanDeviceCard extends StatelessWidget {
     if (item.isSwitch) return item.isOn;
     if (item.isDimmer) return (item.numericValue ?? 0) > 0;
     if (item.type == 'Player') return item.state?.toUpperCase() == 'PLAY';
-    // Contact (sensor pintu/jendela): OPEN dianggap "aktif" — konsisten
-    // dengan konvensi status openHAB, supaya status aktif tidak salah baca.
     if (item.isContact) return item.state?.toUpperCase() == 'OPEN';
-    // Rollershutter: konvensi openHAB posisi 0=terbuka, 100=tertutup penuh.
     if (item.isRollershutter) return (item.numericValue ?? 100) < 100;
     if (item.isColor) return (item.hsbColor?.value ?? 0) > 0;
-    // Camera/Image: read-only, tidak ada konsep on/off.
     return false;
   }
 
@@ -1847,7 +1837,7 @@ class _FloorPlanDeviceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Icon + State label ──────────────────────────────────
+            //  Icon + State label 
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1871,7 +1861,7 @@ class _FloorPlanDeviceCard extends StatelessWidget {
 
             const Spacer(),
 
-            // ── Device name ─────────────────────────────────────────
+            //  Device name 
             Text(
               item.label,
               maxLines: 2,
@@ -1886,7 +1876,7 @@ class _FloorPlanDeviceCard extends StatelessWidget {
 
             const SizedBox(height: 2),
 
-            // ── Room name ───────────────────────────────────────────
+            //  Room name 
             Text(
               item.roomGuess,
               maxLines: 1,
@@ -1900,8 +1890,6 @@ class _FloorPlanDeviceCard extends StatelessWidget {
             ),
 
             const SizedBox(height: 6),
-
-            // ── Bottom pill ─────────────────────────────────────────
             if (item.isDimmer || item.type == 'Player' || item.isRollershutter || item.isColor ||
                 item.isString ||
                 (!item.isSwitch && (item.isImage || item.isCamera)))
@@ -2497,12 +2485,6 @@ class _FloorColorSheetState extends State<_FloorColorSheet> {
     );
   }
 }
-
-/// Kartu kamera untuk Thing hasil auto-discovery (binding IP Camera) —
-/// sumbernya Thing + URL yang dikonstruksi langsung dari _serverUrl,
-/// BUKAN dari state Item manapun.
-/// Wrapper: item Camera (category "Camera", type String/Image) langsung
-/// pakai state-nya sendiri sebagai URL video.
 class _FloorCameraPlayerDialog extends StatelessWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -2581,9 +2563,6 @@ class _FloorVideoUnavailableDialog extends StatelessWidget {
   }
 }
 
-/// Dialog video player HLS sungguhan (video_player + hlsUrl dari binding
-/// IP Camera). Mulai dari tampilan poster, tap play baru mulai
-/// inisialisasi & memutar stream. Gagal → pesan error jelas + coba lagi.
 class _FloorVideoPlayerDialog extends StatefulWidget {
   final String label;
   final String videoUrl;
@@ -2592,7 +2571,6 @@ class _FloorVideoPlayerDialog extends StatefulWidget {
   const _FloorVideoPlayerDialog({
   required this.label,
   required this.videoUrl,
-  // ignore: unused_element_parameter
   this.onBeforePlay,
   this.httpHeaders = const {},
 });
@@ -2623,10 +2601,6 @@ class _FloorVideoPlayerDialogState extends State<_FloorVideoPlayerDialog> {
           });
           return;
         }
-        // FFmpeg butuh waktu buka koneksi RTSP + probe stream + generate
-        // manifest .m3u8/.mjpeg pertama kali dipicu — durasinya beda-beda
-        // tiap kamera/jaringan, jadi delay TETAP tidak reliable. Poll URL
-        // manifestnya sampai server benar-benar siap (HTTP 200) atau timeout.
         final ready = await _waitUntilStreamReady(widget.videoUrl, widget.httpHeaders);
         if (!mounted) return;
         if (!ready) {
@@ -2657,11 +2631,6 @@ class _FloorVideoPlayerDialogState extends State<_FloorVideoPlayerDialog> {
       });
     }
   }
-
-  /// Poll URL manifest/stream sampai server balas 200 (artinya FFmpeg
-  /// sudah selesai generate file), dicoba tiap 1.5 detik sampai
-  /// [maxWait] tercapai. HEAD request dulu, fallback ke GET kalau server
-  /// tidak izinkan HEAD (405/501).
   Future<bool> _waitUntilStreamReady(
     String url,
     Map<String, String> headers, {
@@ -2682,7 +2651,6 @@ class _FloorVideoPlayerDialogState extends State<_FloorVideoPlayerDialog> {
         }
         if (res.statusCode == 200) return true;
       } catch (_) {
-        // belum siap / server belum reachable, coba lagi
       }
       await Future.delayed(interval);
     }
@@ -2847,9 +2815,6 @@ class _FloorVideoPlayerDialogState extends State<_FloorVideoPlayerDialog> {
   }
 }
 
-/// Dialog viewer snapshot kamera (item Image). Bukan live-streaming
-/// (RTSP/ONVIF) — hanya menampilkan snapshot terakhir dari state item,
-/// dengan tombol refresh untuk polling ulang lewat controller.
 class _FloorCameraViewerDialog extends StatefulWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -2867,7 +2832,6 @@ class _FloorCameraViewerDialogState extends State<_FloorCameraViewerDialog> {
     try {
       await widget.ctrl.loadItems();
     } catch (_) {
-      // Diamkan — snapshot lama tetap ditampilkan kalau refresh gagal.
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -2970,11 +2934,6 @@ class _FloorCameraViewerDialogState extends State<_FloorCameraViewerDialog> {
   }
 }
 
-
-/// Kontrol remote D-pad untuk Item String yang berfungsi sebagai channel
-/// command tombol (mis. "rcButton" binding LG webOS). Tiap tombol dicek
-/// lewat [OpenHABItem.supportsCommand] — kalau server melaporkan daftar
-/// command yang didukung dan kode ini tidak ada di situ, disembunyikan.
 class _RemoteControlSheet extends StatelessWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -3113,9 +3072,6 @@ class _RemoteControlSheet extends StatelessWidget {
   }
 }
 
-/// Kontrol generik untuk Item String yang bukan remote button — kotak
-/// teks bebas, plus chip pilihan cepat kalau server melaporkan
-/// commandOptions untuk channel ini.
 class _StringCommandSheet extends StatefulWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -3271,10 +3227,6 @@ class _FloorPlayerSheetState extends State<_FloorPlayerSheet> {
   void _send(String command) {
     widget.ctrl.sendCommand(widget.item.name, command);
     final cmd = command.toUpperCase();
-    // Hanya PLAY/PAUSE representasi state Player yang valid.
-    // NEXT/PREVIOUS/STOP adalah command transport, bukan state — jangan
-    // dipaksa jadi _currentState, biar tidak salah tampil "Idle" padahal
-    // masih Playing. State asli datang lewat _onCtrlUpdate.
     if (cmd == 'PLAY' || cmd == 'PAUSE') {
       setState(() => _currentState = cmd);
     }
@@ -3506,7 +3458,6 @@ void _openFloorItemControl(BuildContext context, OpenHABController ctrl, OpenHAB
       builder: (_) => _FloorCameraViewerDialog(item: item, ctrl: ctrl),
     );
   }
-  // Contact: sensor read-only, sengaja tidak ada aksi tap.
 }
 
 bool _floorItemIsActive(OpenHABItem item) {
@@ -3562,4 +3513,89 @@ FaIconData _floorIconForKey(String? key) {
     case 'player':      return FontAwesomeIcons.play;
     default:            return FontAwesomeIcons.powerOff;
   }
+}
+
+class _FloorPlanPlaceholder extends StatelessWidget {
+  final bool isDark;
+  final double height;
+  const _FloorPlanPlaceholder({required this.isDark, required this.height});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = isDark ? Colors.white54 : const Color(0xFF71717A);
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: Stack(children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF323236) : const Color(0xFFF0EDE8),
+            ),
+            child: CustomPaint(painter: _BlueprintGridPainter(isDark: isDark)),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.primary.withValues(alpha: 0.14),
+                  border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.35)),
+                ),
+                child: const Icon(Icons.meeting_room_rounded,
+                    size: 24, color: AppColors.primary),
+              ),
+              const SizedBox(height: 8),
+              Text('',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: muted)),
+              const SizedBox(height: 2),
+              Text('',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 11,
+                      color: muted.withValues(alpha: 0.7))),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _BlueprintGridPainter extends CustomPainter {
+  final bool isDark;
+  const _BlueprintGridPainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05)
+      ..strokeWidth = 1;
+    const step = 20.0;
+    for (var x = 0.0; x <= size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (var y = 0.0; y <= size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BlueprintGridPainter old) => old.isDark != isDark;
 }

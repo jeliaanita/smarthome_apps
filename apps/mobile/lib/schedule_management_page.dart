@@ -9,9 +9,6 @@ import '../../../../core/providers/role_provider.dart';
 import 'package:mobile/core/widget/access_denied_view.dart';
 import '../../../../core/theme/app_colors.dart';
 
-/// Tag khusus yang dikenali oleh halaman "Schedule" bawaan openHAB Main UI.
-/// Tanpa tag ini, rule tidak akan muncul di Settings > Schedule meskipun
-/// rule tersebut punya time-based trigger (cron/timer).
 const String kOpenHABScheduleTag = 'Schedule';
 
 class OHSchedule {
@@ -60,9 +57,6 @@ class OHSchedule {
           json['conditions'] as List? ?? []),
     );
   }
-
-  /// True jika rule ini sudah punya tag "Schedule" sehingga akan muncul
-  /// di halaman Settings > Schedule bawaan openHAB.
   bool get isVisibleInOpenHABScheduleUI => tags.contains(kOpenHABScheduleTag);
 
   OHSchedule copyWith({bool? enabled, String? status, List<String>? tags}) =>
@@ -192,10 +186,6 @@ class ScheduleService {
     }
 
     final mimeType = _mimeType(scriptLanguage);
-
-    // PENTING: paksa tambahkan tag "Schedule" agar rule ini otomatis
-    // dikenali dan tampil di halaman Settings > Schedule bawaan openHAB.
-    // (Halaman itu hanya menampilkan rule yang bertag "Schedule".)
     final finalTags = <String>{...tags, kOpenHABScheduleTag}.toList();
 
     final payload = {
@@ -231,8 +221,6 @@ class ScheduleService {
       try {
         return OHSchedule.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
       } catch (_) {
-        // Body tidak sesuai bentuk yang diharapkan — lanjut pakai fallback
-        // di bawah, tetap dianggap sukses karena request HTTP-nya 2xx.
       }
     }
 
@@ -286,8 +274,6 @@ class ScheduleService {
       throw Exception('HTTP ${res.statusCode}');
     }
   }
-
-  /// Ambil detail rule lengkap langsung dari openHAB (dipakai untuk retag).
   Future<Map<String, dynamic>> getRuleRaw(String uid) async {
     final res = await _client
         .get(_uri('/rules/$uid'), headers: headers)
@@ -295,14 +281,6 @@ class ScheduleService {
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
-
-  /// Menambahkan tag "Schedule" ke rule yang sudah ada (dibuat sebelum
-  /// fitur auto-tag ini ada), supaya rule lama juga muncul di halaman
-  /// Settings > Schedule bawaan openHAB. Rule yang sudah bertag akan
-  /// dilewati (idempotent).
-  ///
-  /// Mengembalikan `true` jika ada perubahan (tag ditambahkan),
-  /// `false` jika rule sudah bertag sebelumnya.
   Future<bool> ensureScheduleTag(String uid) async {
     final ruleJson = await getRuleRaw(uid);
     final currentTags = List<String>.from(ruleJson['tags'] as List? ?? []);
@@ -384,8 +362,6 @@ class _ScheduleManagementPageState extends State<ScheduleManagementPage>
   final Set<String> _runningUids = {};
   late AnimationController _animCtrl;
 
-  /// Jumlah schedule yang belum bertag "Schedule" (belum tampil di
-  /// halaman Settings > Schedule bawaan openHAB).
   int get _untaggedCount =>
       _allSchedules.where((s) => !s.isVisibleInOpenHABScheduleUI).length;
 
@@ -405,10 +381,6 @@ class _ScheduleManagementPageState extends State<ScheduleManagementPage>
   }
 
   Future<void> _initAndLoad() async {
-    // Sama seperti fix di add_thing_page.dart/rules_management_page.dart —
-    // baca kredensial dari InstallationProvider (sistem baru/Firestore),
-    // bukan OpenHABConfig (storage lama, sudah tidak ditulisi lagi sejak
-    // migrasi) — itu penyebab 401 "Authentication required" sebelumnya.
     if (_ctrl.serverUrl.isEmpty) {
       if (mounted) {
         setState(() => _errorMsg =
@@ -574,10 +546,6 @@ class _ScheduleManagementPageState extends State<ScheduleManagementPage>
       _showSnack('Schedule "${result.label}" berhasil dibuat!', isError: false);
     }
   }
-
-  /// Menambahkan tag "Schedule" ke semua rule lama yang dibuat sebelum
-  /// fitur auto-tag ada, supaya semuanya tampil di halaman
-  /// Settings > Schedule bawaan openHAB. Aman dijalankan berkali-kali.
   Future<void> _syncToOpenHABSchedulePage() async {
     if (_svc == null || _isSyncing) return;
 
@@ -642,8 +610,6 @@ class _ScheduleManagementPageState extends State<ScheduleManagementPage>
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Schedule Management');
     }

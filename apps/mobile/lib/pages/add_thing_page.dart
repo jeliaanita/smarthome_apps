@@ -25,8 +25,8 @@ class _AddThingPageState extends State<AddThingPage> {
 
   int _step = 0;
 
-  List<OHBinding> _bindings = []; // HANYA binding yang sudah terpasang
-  int _notInstalledCount = 0; // binding di katalog yang belum terpasang
+  List<OHBinding> _bindings = []; 
+  int _notInstalledCount = 0; 
   List<OHBinding> _filteredBindings = [];
   List<OHThingType> _thingTypes = [];
   List<OHThingType> _filteredThingTypes = [];
@@ -38,7 +38,7 @@ class _AddThingPageState extends State<AddThingPage> {
   final _bridgeCtrl = TextEditingController();
   final Map<String, _ConfigField> _configFields = {};
 
-  // ── Search (Binding & Thing Type step) ──────────────────────────────────
+  //  Search (Binding & Thing Type step) 
   final _bindingSearchCtrl   = TextEditingController();
   final _thingTypeSearchCtrl = TextEditingController();
   String _bindingSearchQuery   = '';
@@ -70,13 +70,7 @@ class _AddThingPageState extends State<AddThingPage> {
   }
 
   Future<void> _initAndLoad() async {
-    // ⚠️ FIX: sebelumnya cek ini berdasarkan ada-tidaknya token/username,
-    // padahal openHAB DEFAULTNYA TIDAK BUTUH AUTH SAMA SEKALI kecuali
-    // authentication sengaja diaktifkan di server-nya. Banyak instalasi
-    // openHAB lokal/rumahan jalan tanpa token & tanpa username/password —
-    // itu kondisi VALID, bukan berarti "belum dikonfigurasi". Indikator
-    // yang benar untuk "sudah dikonfigurasi" adalah server URL-nya terisi,
-    // bukan kredensialnya.
+
     if (_ctrl.serverUrl.isEmpty) {
       if (mounted) {
         setState(() => _errorMsg =
@@ -95,25 +89,17 @@ class _AddThingPageState extends State<AddThingPage> {
     } else if (username != null && password != null) {
       _mgmt.setBasicAuth(username, password);
     }
-    // Kalau tidak ada token maupun username/password, itu OK — lanjut tanpa
-    // auth (banyak instalasi openHAB memang begini).
 
     await _loadBindings();
   }
 
-  /// [silent] = true untuk pull-to-refresh: daftar lama tetap tampil selagi
-  /// memuat (tanpa spinner layar penuh).
   Future<void> _loadBindings({bool silent = false}) async {
     setState(() {
       if (!silent) _loadingBindings = true;
       _errorMsg = null;
     });
     try {
-      // /rest/addons?type=binding mengembalikan SELURUH katalog (terpasang
-      // maupun belum). Add Thing hanya boleh menawarkan yang sudah terpasang
-      // — binding yang belum terpasang tidak punya thing type, jadi saat
-      // diklik hasilnya kosong. Yang belum terpasang dipisahkan ke katalog
-      // Add-on Store; di sini hanya dihitung untuk petunjuk.
+
       final all = await _mgmt.getBindings();
       final installed = all.where((b) => b.installed).toList();
       setState(() {
@@ -228,8 +214,6 @@ class _AddThingPageState extends State<AddThingPage> {
     }
   }
 
-  /// Bersihkan pesan error dari prefix teknis ("Exception: ", dsb)
-  /// supaya pesan yang tampil ke user lebih akurat & mudah dibaca.
   String _cleanError(Object e) {
     return e.toString().replaceFirst(
         RegExp(r'^(OpenHABException|Exception):\s*'), '');
@@ -286,7 +270,7 @@ class _AddThingPageState extends State<AddThingPage> {
       );
 
       if (mounted) {
-        _ctrl.refresh(); // sinkronkan Things/Items/Locations di semua halaman
+        _ctrl.refresh();
         _showSuccessSnack();
         await Future.delayed(const Duration(milliseconds: 600));
         if (mounted) Navigator.pop(context, true);
@@ -316,8 +300,6 @@ class _AddThingPageState extends State<AddThingPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Add Thing');
     }
@@ -418,8 +400,6 @@ class _AddThingPageState extends State<AddThingPage> {
       default: return const SizedBox();
     }
   }
-
-  // ── Search box helper (dipakai di step Binding & Thing Type) ────────────
   Widget _buildSearchBox({
     required BuildContext context,
     required TextEditingController controller,
@@ -549,8 +529,6 @@ class _AddThingPageState extends State<AddThingPage> {
                 ),
               )
             : RefreshIndicator(
-                // Tarik ke bawah = sinkron ulang dengan status instalasi openHAB
-                // (mis. setelah memasang / menghapus add-on).
                 onRefresh: () => _loadBindings(silent: true),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -582,9 +560,6 @@ class _AddThingPageState extends State<AddThingPage> {
     );
   }
 
-  /// Kelompokkan binding per kategori (heuristik, lihat
-  /// OHBindingCategory) supaya daftar panjang tidak perlu scroll banyak
-  /// untuk mencari satu binding tertentu.
   List<Widget> _buildGroupedBindingList(BuildContext context) {
     final grouped = <String, List<OHBinding>>{};
     for (final b in _filteredBindings) {
@@ -670,7 +645,6 @@ class _AddThingPageState extends State<AddThingPage> {
                 MaterialPageRoute(builder: (_) => DiscoveryPage(initialBindingId: bindingId)),
               );
               if (result == true && mounted) {
-                // Thing sudah dibuat lewat Discovery → tutup alur Add Thing manual.
                 Navigator.pop(this.context, true);
               }
             },
@@ -846,7 +820,6 @@ class _AddThingPageState extends State<AddThingPage> {
       Widget input;
 
       if (field.type == 'BOOLEAN') {
-        // Parameter boolean → toggle switch, bukan kotak teks "true"/"false".
         input = _buildDetailCard(context, child: SwitchListTile(
           value: field.boolValue,
           onChanged: (v) => setState(() => field.boolValue = v),
@@ -861,7 +834,6 @@ class _AddThingPageState extends State<AddThingPage> {
               : null,
         ));
       } else if (field.options.isNotEmpty) {
-        // Parameter dengan daftar pilihan tetap → dropdown, bukan free text.
         final validOptionValues =
             field.options.map((o) => o['value']?.toString()).toSet();
         final currentValue =
@@ -890,7 +862,6 @@ class _AddThingPageState extends State<AddThingPage> {
           ),
         ));
       } else {
-        // TEXT / INTEGER / DECIMAL, termasuk field password (context: "password").
         final isNumeric = field.type == 'INTEGER' || field.type == 'DECIMAL';
         input = _buildDetailCard(context, child: TextFormField(
           controller: field.controller,
@@ -1054,15 +1025,11 @@ class _AddThingPageState extends State<AddThingPage> {
   }
 }
 
-/// Menyimpan metadata parameter konfigurasi (dari configParameters openHAB)
-/// beserta nilainya saat ini, agar tiap parameter bisa dirender dengan
-/// widget input yang sesuai tipenya (BOOLEAN/options/INTEGER/DECIMAL/TEXT)
-/// alih-alih disamaratakan jadi satu kotak teks untuk semua binding.
 class _ConfigField {
   final Map<String, dynamic> meta;
-  TextEditingController? controller; // dipakai untuk TEXT / INTEGER / DECIMAL
-  bool boolValue;                    // dipakai untuk BOOLEAN
-  String? dropdownValue;             // dipakai kalau meta punya `options`
+  TextEditingController? controller; 
+  bool boolValue;                    
+  String? dropdownValue;           
 
   _ConfigField({
     required this.meta,

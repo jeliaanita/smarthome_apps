@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/services/push_service.dart';
+import 'package:mobile/core/services/app_notification_service.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:mobile/core/providers/installation_provider.dart';
@@ -25,6 +27,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/services/auth_service.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
+import 'package:firebase_auth/firebase_auth.dart'
+    show EmailAuthProvider, FirebaseAuth, FirebaseAuthException;
 
 class _SC {
   static const background   = Color(0xFFF5F5F7);
@@ -179,6 +184,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 20),
                     const SizedBox(height: 8),
                     _buildSignOutButton(isDark),
+                    const SizedBox(height: 12),
+                    _buildDeleteAccountButton(isDark),
                     const SizedBox(height: 20),
                   ],
                 ),
@@ -853,7 +860,9 @@ class _SettingsPageState extends State<SettingsPage> {
           final roleProv = context.read<RoleProvider>();
           final installProv = context.read<InstallationProvider>();
           final router = GoRouter.of(context);
+          await PushService.instance.stop();
           await AuthService.signOut();
+          await AppNotificationService.instance.stop(clearHistory: true);
           await OpenHABConfig.clearAll(); // bersihkan sisa data lama di device
           roleProv.reset();
           installProv.reset();
@@ -881,6 +890,119 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildDeleteAccountButton(bool isDark) {
+    return GestureDetector(
+      onTap: () => _deleteAccount(isDark),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+              color: _SC.notLinkedRed.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: const [
+            FaIcon(FontAwesomeIcons.trashCan,
+                size: 15, color: _SC.notLinkedRed),
+            SizedBox(width: 10),
+            Text('Delete Account',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  color: _SC.notLinkedRed,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteAccount(bool isDark) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final needsPassword = user.email != null &&
+        user.providerData.any((p) => p.providerId == 'password');
+
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _DeleteAccountDialog(isDark: isDark, needsPassword: needsPassword),
+    );
+    if (password == null || !mounted) return;
+
+    final roleProv = context.read<RoleProvider>();
+    final installProv = context.read<InstallationProvider>();
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context, rootNavigator: true);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    );
+
+    try {
+      // Firebase mewajibkan login baru untuk menghapus akun.
+      if (needsPassword) {
+        await user.reauthenticateWithCredential(
+          EmailAuthProvider.credential(email: user.email!, password: password),
+        );
+      }
+      // Profil dulu: kalau aturan Firestore menolak, berhenti sebelum
+      // ada yang lain terhapus.
+      final userDoc =
+          FirebaseFirestore.instance.collection('users').doc(user.uid);
+      await userDoc.delete();
+      final devices = await userDoc.collection('devices').get();
+      for (final d in devices.docs) {
+        await d.reference.delete();
+      }
+      await PushService.instance.stop();
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      nav.pop();
+      messenger.showSnackBar(SnackBar(content: Text(_deleteErrorText(e.code))));
+      return;
+    } catch (e) {
+      debugPrint('deleteAccount gagal: $e');
+      nav.pop();
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Failed to delete account. Please try again.')));
+      return;
+    }
+
+    await AppNotificationService.instance.stop(clearHistory: true);
+    await OpenHABConfig.clearAll();
+    roleProv.reset();
+    installProv.reset();
+    OpenHABController.instance.resetConnection();
+    nav.pop();
+    router.go('/login');
+  }
+
+  String _deleteErrorText(String code) {
+    switch (code) {
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect password.';
+      case 'requires-recent-login':
+        return 'Please sign out, sign in again, then retry.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please try again later.';
+      case 'network-request-failed':
+        return 'No internet connection.';
+      default:
+        return 'Failed to delete account. Please try again.';
+    }
   }
 
   Widget _buildBottomNav(bool isDark) {
@@ -1079,4 +1201,95 @@ class _NavItem {
   final FaIconData icon;
   final String label;
   const _NavItem({required this.icon, required this.label});
+}
+
+
+class _DeleteAccountDialog extends StatefulWidget {
+  final bool isDark;
+  final bool needsPassword;
+  const _DeleteAccountDialog(
+      {required this.isDark, required this.needsPassword});
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _pass = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _pass.dispose();
+    super.dispose();
+  }
+
+  bool get _canDelete => !widget.needsPassword || _pass.text.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final textColor = isDark ? Colors.white : _SC.textPrimary;
+    return AlertDialog(
+      backgroundColor: isDark ? _SC.darkSurface : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text('Delete Account',
+          style: TextStyle(
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w700,
+              color: textColor)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This permanently deletes your account and profile, and stops '
+              'notifications on this device. Devices and settings on your '
+              'openHAB server are not deleted. This cannot be undone.',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 14,
+                color: isDark ? Colors.white70 : _SC.textMuted,
+              ),
+            ),
+            if (widget.needsPassword) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _pass,
+                obscureText: _obscure,
+                style: TextStyle(color: textColor),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Enter your password to confirm',
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('Cancel',
+              style: TextStyle(
+                  color: isDark ? Colors.white54 : _SC.textMuted)),
+        ),
+        TextButton(
+          onPressed:
+              _canDelete ? () => Navigator.pop(context, _pass.text) : null,
+          child: Text('Delete',
+              style: TextStyle(
+                  color: _canDelete ? _SC.notLinkedRed : Colors.grey,
+                  fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
 }

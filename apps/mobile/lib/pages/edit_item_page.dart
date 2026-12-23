@@ -11,12 +11,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 
-/// Halaman Edit Item.
-///
-/// Nama dan Tipe item sengaja dikunci (read-only): mengubah nama membuat
-/// openHAB membuat Item baru dan meninggalkan Item lama (duplikasi), dan
-/// mengubah tipe bisa merusak link channel/binding yang sudah terpasang.
-/// Yang bisa diubah: label, kategori, tags, dan group.
 class EditItemPage extends StatefulWidget {
   final OHItem item;
   const EditItemPage({super.key, required this.item});
@@ -85,9 +79,6 @@ class _EditItemPageState extends State<EditItemPage> {
           .map((i) => i.name)
           .toList();
 
-      // Kalau item ini tergabung di group yang ternyata sudah tidak ada
-      // lagi di server, jangan diam-diam dibuang — pindahkan ke input
-      // manual supaya tetap ikut tersimpan saat submit.
       final leftover = _selectedGroups.where((g) => !groups.contains(g)).toList();
       if (leftover.isNotEmpty) {
         _groupCtrl.text = leftover.join(', ');
@@ -101,8 +92,6 @@ class _EditItemPageState extends State<EditItemPage> {
     }
   }
 
-  /// Bersihkan pesan error dari prefix teknis ("Exception: ", dsb)
-  /// supaya pesan yang tampil ke user lebih akurat & mudah dibaca.
   String _cleanError(Object e) {
     return e.toString().replaceFirst(
         RegExp(r'^(OpenHABException|Exception):\s*'), '');
@@ -118,8 +107,6 @@ class _EditItemPageState extends State<EditItemPage> {
           : <String>[];
       final allGroups = {..._selectedGroups, ...manualGroups}.toList();
 
-      // Nama & tipe SENGAJA dikirim persis sama seperti semula — mencegah
-      // openHAB membuat Item baru (duplikasi) dan merusak link yang ada.
       final success = await _mgmt.addOrUpdateItem(
         name:       widget.item.name,
         type:       widget.item.type,
@@ -144,8 +131,6 @@ class _EditItemPageState extends State<EditItemPage> {
           ),
         );
         await Future.delayed(const Duration(milliseconds: 600));
-        // pop(true) → parent (ItemsManagementPage) memuat ulang dari server,
-        // supaya yang ditampilkan adalah state yang benar-benar tersimpan.
         if (mounted) Navigator.pop(context, true);
       } else {
         setState(() => _errorMsg = 'Gagal menyimpan perubahan. Coba lagi.');
@@ -159,8 +144,6 @@ class _EditItemPageState extends State<EditItemPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Edit Item');
     }

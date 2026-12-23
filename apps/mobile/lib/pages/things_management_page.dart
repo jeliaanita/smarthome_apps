@@ -8,7 +8,7 @@ import 'package:mobile/core/controllers/openhab_controller.dart';
 import 'package:mobile/pages/add_thing_page.dart';
 import 'package:mobile/pages/edit_thing_page.dart';
 import 'package:mobile/pages/discovery_page.dart';
-import 'package:mobile/pages/map_thing_to_room_page.dart'; // [MAPPING]
+import 'package:mobile/pages/map_thing_to_room_page.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -63,7 +63,7 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
     _mgmt.setBaseUrl(config.openhabUrl);
   }
  
-  await _loadThings(); // atau _loadItems() untuk ItemsManagementPage
+  await _loadThings(); 
 }
 
   Future<void> _loadThings() async {
@@ -155,14 +155,14 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
                 color: isDark ? Colors.white : const Color(0xFF18181B)),
             tooltip: 'Tambah Thing',
             onPressed: () async {
-              final before = _allThings.map((t) => t.uid).toSet(); // [MAPPING]
+              final before = _allThings.map((t) => t.uid).toSet(); 
               final result = await Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const AddThingPage()),
               );
               if (result == true) {
                 await _loadThings();
-                await _offerMapping(before); // [MAPPING]
+                await _offerMapping(before); 
               }
             },
           ),
@@ -173,14 +173,14 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
                 color: isDark ? Colors.white : const Color(0xFF18181B)),
             tooltip: 'Discovery',
             onPressed: () async {
-              final before = _allThings.map((t) => t.uid).toSet(); // [MAPPING]
+              final before = _allThings.map((t) => t.uid).toSet(); 
               final result = await Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const DiscoveryPage()),
               );
               if (result == true) {
                 await _loadThings();
-                await _offerMapping(before); // [MAPPING]
+                await _offerMapping(before); 
               }
             },
           ),
@@ -497,7 +497,6 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
     );
   }
 
-  // [MAPPING] Setelah Thing baru ditambahkan, tawarkan langsung pasang ke ruangan.
   Future<void> _offerMapping(Set<String> uidsBefore) async {
     if (!mounted) return;
     final added = _allThings.where((t) => !uidsBefore.contains(t.uid)).toList();
@@ -528,7 +527,7 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
       context,
       MaterialPageRoute(builder: (_) => MapThingToRoomPage(thing: thing)),
     );
-    if (mounted) await _loadThings(); // status link channel ikut ter-update
+    if (mounted) await _loadThings(); 
   }
 
   void _showThingDetail(OHThing thing) {
@@ -541,17 +540,15 @@ class _ThingsManagementPageState extends State<ThingsManagementPage>
         thing: thing,
         isDark: isDark,
         onMap: () {
-          Navigator.pop(context); // tutup bottom sheet
-          _openMapping(thing); // [MAPPING]
+          Navigator.pop(context); 
+          _openMapping(thing); 
         },
         onEdit: () async {
-          Navigator.pop(context); // tutup bottom sheet dulu
+          Navigator.pop(context); 
           final result = await Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => EditThingPage(thing: thing)),
           );
-          // Selalu muat ulang dari server (bukan update state lokal) supaya
-          // yang tampil adalah konfigurasi yang benar-benar tersimpan.
           if (result == true) await _loadThings();
         },
       ),
@@ -782,13 +779,13 @@ class _ThingDetailSheet extends StatelessWidget {
   final OHThing thing;
   final bool isDark;
   final VoidCallback onEdit;
-  final VoidCallback onMap; // [MAPPING]
+  final VoidCallback onMap; 
 
   const _ThingDetailSheet({
     required this.thing,
     required this.isDark,
     required this.onEdit,
-    required this.onMap, // [MAPPING]
+    required this.onMap, 
   });
 
   Color get _statusColor {
@@ -976,7 +973,6 @@ class _ThingDetailSheet extends StatelessWidget {
         ],
 
         const SizedBox(height: 20),
-        // [MAPPING] Tombol utama: pasang Thing ke ruangan/floorplan
         if (thing.channels.any((c) => c.itemType.isNotEmpty))
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),

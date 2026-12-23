@@ -58,8 +58,6 @@ class _SignUpPageState extends State<SignUpPage> {
       _showError('Password minimal 6 karakter');
       return;
     }
-
-    // Ambil dependensi SEBELUM await pertama (hindari BuildContext async gap).
     final roleProvider         = context.read<RoleProvider>();
     final installationProvider = context.read<InstallationProvider>();
     final router               = GoRouter.of(context);
@@ -77,9 +75,6 @@ class _SignUpPageState extends State<SignUpPage> {
       await roleProvider.loadRole();
       await installationProvider.load();
       if (!mounted) return;
-
-      // User baru pasti belum ada installationId (admin belum assign),
-      // jadi controller-nya di-reset, bukan initializeWithConfig.
       OpenHABController.instance.resetConnection();
 
       router.go('/home');
@@ -89,10 +84,6 @@ class _SignUpPageState extends State<SignUpPage> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
-  /// Bikin document users/{uid} otomatis pas pertama kali signup.
-  /// Default role selalu "user" — admin yang assign role/instalasi
-  /// belakangan lewat User Management page.
   Future<void> _createUserDocIfNeeded() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;

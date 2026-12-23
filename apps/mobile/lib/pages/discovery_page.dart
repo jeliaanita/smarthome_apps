@@ -5,13 +5,8 @@ import 'package:mobile/core/services/openhab_management_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 
-/// Halaman Discovery: scan binding yang mendukung auto-discovery (WiZ, Hue,
-/// mDNS, dsb), lalu tampilkan hasil temuan dari Inbox openHAB untuk
-/// di-approve jadi Thing, diabaikan, atau dihapus.
 class DiscoveryPage extends StatefulWidget {
-  /// Kalau diisi, halaman langsung memicu Scan untuk binding ini begitu
-  /// dibuka — dipakai saat Add Thing menemukan 0 thing type manual dan
-  /// mengarahkan user langsung ke Discovery untuk binding yang sama.
+
   final String? initialBindingId;
   const DiscoveryPage({super.key, this.initialBindingId});
 
@@ -38,12 +33,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     super.initState();
     _loadBindings();
     _loadInbox();
-    // openHAB sendiri sudah auto-discover di background untuk binding
-    // yang mendukungnya (mis. LG webOS via SSDP, Sony via UPnP) — TV
-    // bisa nongol di Inbox kapan saja begitu nyala, bukan cuma pas
-    // tombol Scan ditekan. Makanya kita polling ringan di sini selama
-    // halaman ini terbuka, supaya hasilnya kelihatan tanpa perlu aksi
-    // manual user.
+
     _backgroundPollTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _loadInbox(silent: true),
@@ -57,8 +47,6 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     super.dispose();
   }
 
-  /// Bersihkan pesan error dari prefix teknis ("Exception: ", dsb)
-  /// supaya pesan yang tampil ke user lebih akurat & mudah dibaca.
   String _cleanError(Object e) {
     return e.toString().replaceFirst(
         RegExp(r'^(OpenHABException|Exception):\s*'), '');
@@ -70,17 +58,11 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       final bindings = await _mgmt.getDiscoveryBindings();
       if (mounted) setState(() => _bindings = bindings);
 
-      // Kalau dibuka dari Add Thing dengan binding tertentu (0 thing type
-      // manual), langsung picu scan untuk binding itu tanpa user harus
-      // cari & tap lagi.
       final initial = widget.initialBindingId;
       if (initial != null && mounted) {
         if (bindings.contains(initial)) {
           _scan(initial);
         } else {
-          // Dead-end sungguhan: binding tidak punya thing type manual
-          // MAUPUN Discovery. Ini kemungkinan besar masalah di sisi
-          // binding/server, bukan sesuatu yang bisa diperbaiki dari app.
           setState(() => _errorMsg =
               'Binding "$initial" tidak memiliki thing type manual maupun '
               'dukungan Discovery. Kemungkinan binding gagal load penuh di '
@@ -103,9 +85,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             _inbox = entries.where((e) => e.flag != 'IGNORED').toList());
       }
     } catch (e) {
-      // Polling background diam-diam kalau gagal (mis. koneksi sempat
-      // putus) — jangan timpa pesan error yang lagi ditampilkan ke user
-      // hanya karena satu siklus polling gagal.
+
       if (mounted && !silent) setState(() => _errorMsg = _cleanError(e));
     } finally {
       if (mounted && !silent) setState(() => _loadingInbox = false);
@@ -122,10 +102,6 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       }
       return;
     }
-
-    // Scan berjalan async di server (biasanya perangkat butuh beberapa
-    // detik untuk merespons broadcast/mDNS). Poll Inbox beberapa kali
-    // selama proses scan, bukan cuma sekali langsung setelah trigger.
     _pollTimer?.cancel();
     var attempts = 0;
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
@@ -168,11 +144,6 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     try {
       await _mgmt.approveInboxEntry(entry.thingUID, label: labelCtrl.text.trim());
       _didApprove = true;
-
-      // Thing baru dibuat, tapi Channel-nya belum otomatis kelihatan di
-      // Home/Floor Plan — Channel harus di-link ke Item dulu. Kita
-      // buatkan & link otomatis di sini, supaya user tidak perlu buka
-      // Items Management dan link satu-satu secara manual.
       final linkedCount = await _autoLinkChannels(entry.thingUID);
 
       if (mounted) {
@@ -191,17 +162,9 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     }
   }
 
-  /// Auto-buat & link Item untuk tiap Channel milik Thing yang baru
-  /// di-approve, supaya langsung terkontrol di Home/Floor Plan tanpa
-  /// harus buka Items Management manual.
-  ///
-  /// Nama Item yang dihasilkan bersifat teknis (dari UID Thing +
-  /// Channel), bukan nama yang cantik — kamu bisa ganti Label-nya
-  /// belakangan lewat Edit Item kalau mau nama yang lebih rapi.
   Future<int> _autoLinkChannels(String thingUID) async {
     OHThing? thing;
-    // Server butuh sedikit waktu menginstansiasi Thing setelah approve,
-    // jadi coba beberapa kali dengan jeda alih-alih langsung menyerah.
+
     for (var attempt = 0; attempt < 4 && thing == null; attempt++) {
       if (attempt > 0) await Future.delayed(const Duration(seconds: 1));
       try {
@@ -215,7 +178,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
 
     var linked = 0;
     for (final channel in thing.channels) {
-      if (channel.linkedItems.isNotEmpty) continue; // sudah ada, skip
+      if (channel.linkedItems.isNotEmpty) continue; 
       final itemName = _sanitizeItemName('${thing.uid}_${channel.id}');
       final itemType = channel.itemType.isNotEmpty ? channel.itemType : 'String';
       try {
@@ -227,16 +190,12 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         await _mgmt.linkChannelToItem(channelUID: channel.uid, itemName: itemName);
         linked++;
       } catch (_) {
-        // Best-effort per channel — satu channel gagal tidak
-        // menghentikan channel lainnya. Yang gagal masih bisa di-link
-        // manual lewat Items Management.
+
       }
     }
     return linked;
   }
 
-  /// openHAB Item name cuma boleh huruf/angka/underscore — UID Thing
-  /// biasanya mengandung ":" (mis. "lgwebos:WebOSTV:xxxx").
   String _sanitizeItemName(String raw) =>
       raw.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
 

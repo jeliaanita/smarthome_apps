@@ -50,10 +50,6 @@ class OHRule {
           List<Map<String, dynamic>>.from(json['conditions'] as List? ?? []),
     );
   }
-
-  /// Sama seperti web openHAB: Scene = Rule bertag "Scene" (tanpa trigger),
-  /// Script = Rule bertag "Script". Keduanya punya halaman sendiri, jadi
-  /// tidak ditampilkan di daftar Rules biasa.
   bool get isScene => tags.contains('Scene');
   bool get isScript => tags.contains('Script');
 
@@ -73,9 +69,6 @@ class OHRule {
 class RulesService {
   final String baseUrl;
   final Map<String, String> headers;
-  // ⚠️ FIX: pakai http.Client() persisten (keep-alive), bukan top-level
-  // http.get()/post() yang bikin koneksi baru tiap request — penyebab
-  // "loading lama tapi akhirnya jalan" yang muncul random.
   final http.Client _client = http.Client();
 
   RulesService({required this.baseUrl, required this.headers});
@@ -156,12 +149,6 @@ class _RulesManagementPageState extends State<RulesManagementPage>
   }
 
   Future<void> _initAndLoad() async {
-    // Sama seperti add_thing_page.dart & addon_store_page.dart — cek dulu
-    // server URL-nya, biar kalau memang belum dikonfigurasi, pesannya jelas
-    // ("openHAB belum dikonfigurasi...") bukan raw exception teknis dari
-    // gagalnya request HTTP ke URL kosong. Auth (token/username) TIDAK
-    // dipakai sebagai indikator "sudah dikonfigurasi" karena openHAB
-    // defaultnya tidak butuh auth sama sekali.
     if (_ctrl.serverUrl.isEmpty) {
       if (mounted) {
         setState(() => _errorMsg =
@@ -192,6 +179,7 @@ class _RulesManagementPageState extends State<RulesManagementPage>
     setState(() { _isLoading = true; _errorMsg = null; });
     try {
       final rules = await _svc!.getRules();
+      if (!mounted) return;
       // Satu objek, satu tempat: Scene & Script tetap tersimpan sebagai
       // Rule di openHAB, tapi ditampilkan di menu masing-masing.
       final plain = rules.where((r) => !r.isScene && !r.isScript).toList();
@@ -201,7 +189,7 @@ class _RulesManagementPageState extends State<RulesManagementPage>
       });
       unawaited(_animCtrl.forward(from: 0));
     } catch (e) {
-      setState(() => _errorMsg = e.toString());
+      if (mounted) setState(() => _errorMsg = e.toString());
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -238,7 +226,7 @@ class _RulesManagementPageState extends State<RulesManagementPage>
       _showSnack(value ? 'Rule diaktifkan' : 'Rule dinonaktifkan',
           isError: false);
     } catch (e) {
-      setState(() { _allRules[idx] = rule; _applyFilter(); });
+      if (mounted) setState(() { _allRules[idx] = rule; _applyFilter(); });
       _showSnack('Gagal mengubah status: $e', isError: true);
     }
   }
@@ -252,10 +240,8 @@ class _RulesManagementPageState extends State<RulesManagementPage>
     } catch (e) {
       _showSnack('Gagal menjalankan: $e', isError: true);
     } finally {
-      if (mounted) {
-        await Future.delayed(const Duration(seconds: 2));
-        setState(() => _runningUids.remove(rule.uid));
-      }
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) setState(() => _runningUids.remove(rule.uid));
     }
   }
 
@@ -428,8 +414,9 @@ class _RulesManagementPageState extends State<RulesManagementPage>
                 const Color(0xFF22C55E),
                 'Satu objek, satu tempat',
                 'Sama seperti openHAB, Scene disimpan sebagai Rule bertag '
-                '"Scene" dan dikelola di halaman Scenes, sehingga tidak '
-                'ditampilkan lagi di daftar Rules.'),
+                '"Scene" dan Script sebagai Rule bertag "Script". Keduanya '
+                'dikelola di halaman Scenes dan Scripts, sehingga tidak '
+                'ditampilkan di daftar Rules.'),
           ],
         ),
       ),

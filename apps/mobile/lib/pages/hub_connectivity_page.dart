@@ -73,11 +73,6 @@ class _HubConnectivityPageState extends State<HubConnectivityPage>
   }
 
   Future<void> _initAndLoad() async {
-    // ⚠️ FIX: sebelumnya baca dari OpenHABConfig (SharedPreferences lokal),
-    // padahal proses SAVE (lihat _ServerConfigSheetMinState._save di bawah)
-    // sudah dipindah ke InstallationProvider/Firestore. Local storage itu
-    // sudah tidak pernah ditulisi lagi sejak migrasi, jadi selalu kosong →
-    // request selalu tanpa auth → 401 kalau server memang butuh login.
     final config = context.read<InstallationProvider>().config;
     final token    = config?.apiToken;
     final username = config?.username;
@@ -282,7 +277,6 @@ class _HubConnectivityPageState extends State<HubConnectivityPage>
                 color: isDark ? Colors.red.shade200 : Colors.red.shade400)),
         const SizedBox(height: 20),
         
-        // ✅ TAMBAH INI
         ElevatedButton.icon(
           onPressed: _showServerConfigSheet,
           style: ElevatedButton.styleFrom(
@@ -476,13 +470,6 @@ class _HubConnectivityPageState extends State<HubConnectivityPage>
             const SizedBox(width: 10),
             GestureDetector(
               onTap: _ctrl.isLoading ? null : () {
-                // ⚠️ FIX: sebelumnya panggil _ctrl.initialize() yang baca
-                // kredensial dari OpenHABConfig (storage lama, sudah tidak
-                // ditulisi lagi sejak migrasi ke Firestore) — jadi tombol
-                // retry ini bisa reconnect TANPA kredensial padahal server
-                // butuh auth. Sekarang pakai initializeWithConfig() dengan
-                // config dari InstallationProvider, sama seperti alur
-                // startup normal (lihat home_page.dart).
                 final config = context.read<InstallationProvider>().config;
                 if (config != null) {
                   _ctrl.initializeWithConfig(config);
@@ -930,7 +917,6 @@ class _ServerConfigSheetMinState extends State<_ServerConfigSheetMin> {
     return;
   }
   try {
-    // Test koneksi langsung (tanpa simpan dulu) — tetap pakai ctrl yang ada
     final ok = await widget.ctrl.updateServerUrl(url);
     setState(() {
       _testResult = ok ? '✓ Berhasil terhubung' : '✗ Tidak dapat terhubung';
@@ -954,7 +940,6 @@ Future<void> _save() async {
   if (!OpenHABConfig.isValidUrl(url)) return;
  
   try {
-    // Simpan ke Firestore (bukan local storage lagi)
     await context.read<InstallationProvider>().saveConfig(
           openhabUrl: url,
           apiToken: token.isNotEmpty ? token : null,
@@ -962,7 +947,6 @@ Future<void> _save() async {
           password: pass.isNotEmpty ? pass : null,
         );
  
-    // Sinkronkan juga ke controller yang sedang jalan supaya UI langsung update
     await widget.ctrl.updateServerUrl(url);
  
     if (mounted) {

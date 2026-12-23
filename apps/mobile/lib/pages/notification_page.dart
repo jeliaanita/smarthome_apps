@@ -352,7 +352,7 @@ class _NotificationPageState extends State<NotificationPage> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) => Container(
+      builder: (sheetCtx) => Container(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF27272A) : Colors.white,
@@ -375,7 +375,7 @@ class _NotificationPageState extends State<NotificationPage> {
               label: 'Pilih Notifikasi',
               isDark: isDark,
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetCtx);
                 _enterSelectionMode();
               },
             ),
@@ -388,7 +388,7 @@ class _NotificationPageState extends State<NotificationPage> {
               label: 'Tandai Semua Dibaca',
               isDark: isDark,
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetCtx);
                 _markAllRead();
               },
             ),
@@ -401,7 +401,7 @@ class _NotificationPageState extends State<NotificationPage> {
               label: 'Hapus Semua Notifikasi',
               isDark: isDark,
               onTap: () {
-                Navigator.pop(context);
+                Navigator.pop(sheetCtx);
                 setState(() {
                   _selectedIds
                     ..clear()
@@ -619,8 +619,9 @@ class _NotificationPageState extends State<NotificationPage> {
         child: Row(children: [
           GestureDetector(
             onTap: () => Navigator.pop(context),
+            behavior: HitTestBehavior.opaque,
             child: SizedBox(
-              width: 28, height: 28,
+              width: 44, height: 44,
               child: Center(
                 child: FaIcon(FontAwesomeIcons.arrowLeft,
                     size: 18,
@@ -640,8 +641,9 @@ class _NotificationPageState extends State<NotificationPage> {
           ),
           GestureDetector(
             onTap: () => _showOptionsMenu(context, isDark),
+            behavior: HitTestBehavior.opaque,
             child: SizedBox(
-              width: 28, height: 28,
+              width: 44, height: 44,
               child: Center(
                 child: FaIcon(FontAwesomeIcons.ellipsisVertical,
                     size: 16,
@@ -659,8 +661,9 @@ class _NotificationPageState extends State<NotificationPage> {
       child: Row(children: [
         GestureDetector(
           onTap: _exitSelectionMode,
+          behavior: HitTestBehavior.opaque,
           child: SizedBox(
-            width: 28, height: 28,
+            width: 44, height: 44,
             child: Center(
               child: FaIcon(FontAwesomeIcons.xmark,
                   size: 18,
@@ -684,8 +687,9 @@ class _NotificationPageState extends State<NotificationPage> {
         ),
         GestureDetector(
           onTap: _toggleSelectAll,
+          behavior: HitTestBehavior.opaque,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: allSelected
                   ? const Color(0xFFFFA500)

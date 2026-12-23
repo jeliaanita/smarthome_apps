@@ -41,8 +41,6 @@ class _LoginPageState extends State<LoginPage> {
     final password = _passwordController.text.trim();
     if (email.isEmpty || password.isEmpty) return;
 
-    // Ambil dependensi SEBELUM await pertama supaya tidak memakai
-    // BuildContext setelah async gap.
     final roleProvider         = context.read<RoleProvider>();
     final installationProvider = context.read<InstallationProvider>();
     final router               = GoRouter.of(context);
@@ -52,7 +50,7 @@ class _LoginPageState extends State<LoginPage> {
       await AuthService.signInWithEmail(email: email, password: password);
       if (!mounted) return;
 
-      await _createUserDocIfNeeded(); // jaga-jaga akun lama belum ada doc
+      await _createUserDocIfNeeded(); 
       await roleProvider.loadRole();
       await installationProvider.load();
       if (!mounted) return;
@@ -78,9 +76,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  /// Buat document users/{uid} kalau belum ada (jaga-jaga akun yang
-  /// signup sebelum sistem role/instalasi ini dipasang). Default role
-  /// selalu "user" — TIDAK PERNAH menimpa akun yang sudah ada.
+
   Future<void> _createUserDocIfNeeded() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;

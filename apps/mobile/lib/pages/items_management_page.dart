@@ -23,12 +23,6 @@ class OHItem {
   final String category;
   final List<String> tags;
   final List<String> groupNames;
-  /// Daftar command yang benar-benar didukung item ini, dari
-  /// `commandDescription.commandOptions` REST API openHAB. KOSONG berarti
-  /// server tidak melaporkan batasan apa pun (bukan berarti "tidak ada
-  /// command yang didukung") — jadi default aman-nya adalah anggap semua
-  /// command diperbolehkan kalau list ini kosong, dan baru membatasi kalau
-  /// list ini terisi.
   final List<String> commandOptions;
 
   const OHItem({
@@ -58,12 +52,6 @@ class OHItem {
             .toList(),
       );
 
-  /// True kalau command ini boleh dikirim ke item — dipakai untuk
-  /// menyembunyikan tombol kontrol yang tidak didukung channel/binding
-  /// (mis. tombol Next/Previous di Player yang cuma support Play/Pause).
-  /// List kosong = server tidak melaporkan batasan → izinkan semua,
-  /// supaya tidak salah sembunyikan tombol untuk item yang memang tidak
-  /// mengisi commandDescription (banyak binding tidak mengisi field ini).
   bool supportsCommand(String command) =>
       commandOptions.isEmpty || commandOptions.contains(command.toUpperCase());
 
@@ -78,10 +66,6 @@ class OHItem {
   bool get isRollershutter => type == 'Rollershutter';
   bool get isImage => type == 'Image';
 
-  /// Deteksi berbasis kata kunci di nama/label/category — konsisten
-  /// dengan OpenHABItem.isCamera di openhab_item.dart. Item kamera tidak
-  /// selalu bertipe Image (kadang cuma channel pendukung yang di-link),
-  /// jadi dicek terpisah dari isImage, bukan pengganti.
   bool get isCamera {
     final combined = '$name $label $category'.toLowerCase();
     return combined.contains('camera') || combined.contains('cctv');
@@ -92,9 +76,6 @@ class OHItem {
     final v = double.tryParse(state) ?? 0;
     return v.clamp(0, 100);
   }
-
-  /// Item Color openHAB balikin state format "H,S,B" (Hue 0-360,
-  /// Saturation 0-100, Brightness 0-100), dipisah koma.
   HSVColor? get hsbColor {
     if (!isColor) return null;
     if (state.isEmpty || state == 'NULL' || state == 'UNDEF') return null;
@@ -107,10 +88,6 @@ class OHItem {
     return HSVColor.fromAHSV(1.0, h.clamp(0, 360).toDouble(),
         (s / 100).clamp(0, 1).toDouble(), (b / 100).clamp(0, 1).toDouble());
   }
-
-  /// Item Image openHAB balikin state sebagai data URI
-  /// "data:image/jpeg;base64,....". Null kalau belum ada snapshot/format
-  /// tidak sesuai dugaan.
   Uint8List? get imageBytes {
     if (!isImage) return null;
     if (state.isEmpty || state == 'NULL' || state == 'UNDEF') return null;
@@ -226,11 +203,6 @@ class _ItemsManagementPageState extends State<ItemsManagementPage>
   Future<void> _sendCommand(OHItem item, String command) async {
     try {
       await _mgmt.sendCommand(item.name, command);
-
-      // Command transport (bukan representasi state akhir) — misal
-      // NEXT/PREVIOUS untuk Player atau UP/DOWN/STOP untuk shutter —
-      // tidak boleh langsung dipaksa jadi state lokal, supaya tampilan
-      // tidak sempat salah sebelum data asli datang dari server.
       const transportCommands = {
         'NEXT', 'PREVIOUS', 'REWIND', 'FASTFORWARD',
         'UP', 'DOWN', 'STOP', 'MOVE',
@@ -264,8 +236,6 @@ class _ItemsManagementPageState extends State<ItemsManagementPage>
       context,
       MaterialPageRoute(builder: (_) => EditItemPage(item: item)),
     );
-    // Selalu muat ulang dari server (bukan update state lokal) supaya
-    // yang tampil adalah data yang benar-benar tersimpan.
     if (result == true) await _loadItems();
   }
 
@@ -887,11 +857,8 @@ class _ItemCardState extends State<_ItemCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // LayoutBuilder: lebar kontrol di kanan dibatasi relatif terhadap
-              // lebar kartu, supaya label di tengah selalu kebagian ruang dan
-              // state yang panjang (String/Image/Location) tidak membuat overflow.
+
               LayoutBuilder(builder: (context, c) {
-              // 44 ikon + 12 jarak + 39 tombol edit = 95 lebar tetap
               final maxTrailing = ((c.maxWidth - 95) * 0.5).clamp(56.0, 260.0);
               Widget cap(Widget w) => ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxTrailing),
@@ -970,10 +937,6 @@ class _ItemCardState extends State<_ItemCard> {
                     onTap: widget.onEdit,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      // Padding transparan memperbesar area tap tanpa
-                      // mengubah ukuran ikon yang terlihat — kartu ini
-                      // padat, jadi target 48pt penuh akan merusak
-                      // layout; ini kompromi paling aman.
                       padding: const EdgeInsets.all(12),
                       child: FaIcon(FontAwesomeIcons.penToSquare,
                           size: 15, color: AppColors.textMuted),
@@ -1102,9 +1065,6 @@ class _ItemCardState extends State<_ItemCard> {
       ),
     );
   }
-
-  /// Swatch bulat menampilkan warna aktual item Color (hasil parse HSB).
-  /// Tap untuk membuka picker (hue/saturation/brightness) di bottom sheet.
   Widget _buildColorSwatch(BuildContext context, bool isDark) {
     final hsv = widget.item.hsbColor;
     final swatchColor = hsv?.toColor() ?? Colors.grey;
@@ -1252,10 +1212,6 @@ class _ItemCardState extends State<_ItemCard> {
       },
     );
   }
-
-  /// Thumbnail kecil untuk item Camera/Image — tampilkan snapshot terakhir
-  /// (hasil decode base64 dari state), atau placeholder rapi kalau belum
-  /// ada gambar/gagal decode. Tap untuk lihat lebih besar.
   Widget _buildImageThumb(BuildContext context, bool isDark) {
     final bytes = widget.item.imageBytes;
 
@@ -1366,11 +1322,6 @@ class _ItemCardState extends State<_ItemCard> {
       ),
     );
   }
-
-  /// Widget kamera — replika tampilan widget Video openHAB: kartu gelap,
-  /// label pojok kiri atas, tombol play bulat di tengah. State item
-  /// (kalau berupa URL http/https) langsung dipakai sebagai sumber video;
-  /// kalau bukan, tampilkan pesan jelas alih-alih pura-pura berhasil.
   Widget _buildCameraWidget(BuildContext context, bool isDark) {
     return GestureDetector(
       onTap: () => _openCameraPlayer(context),
@@ -1505,9 +1456,6 @@ class _ItemCardState extends State<_ItemCard> {
   Widget _buildPlayerControl() {
     final state = widget.item.state;
     final item = widget.item;
-    // Tombol Previous/Next cuma ditampilkan kalau channel-nya memang
-    // melaporkan dukungan command itu — banyak Player item cuma support
-    // Play/Pause doang (mis. speaker sederhana tanpa playlist).
     final buttons = <Widget>[
       if (item.supportsCommand('PREVIOUS'))
         _PlayerBtn(
@@ -1542,8 +1490,6 @@ class _ItemCardState extends State<_ItemCard> {
   }
   Widget _buildRollershutterControl(bool isDark) {
     final item = widget.item;
-    // Sama seperti Player — sembunyikan tombol yang channel-nya tidak
-    // melaporkan dukungan command itu (mis. shutter tanpa fitur Stop).
     final buttons = <Widget>[
       if (item.supportsCommand('UP'))
         _RollerBtn(

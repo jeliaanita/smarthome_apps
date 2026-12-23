@@ -60,9 +60,6 @@ class _AddonStorePageState extends State<AddonStorePage>
   }
 
   Future<void> _initAndLoad() async {
-    // Sama seperti add_thing_page.dart — indikator "sudah dikonfigurasi"
-    // yang benar adalah server URL terisi, bukan ada-tidaknya token/username
-    // (openHAB defaultnya tidak butuh auth sama sekali).
     if (_ctrl.serverUrl.isEmpty) {
       if (mounted) {
         setState(() => _errorMap['all'] =
@@ -150,8 +147,6 @@ class _AddonStorePageState extends State<AddonStorePage>
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Addon Store');
     }

@@ -25,6 +25,7 @@ import 'package:mobile/core/models/power_meter_data.dart';
 import 'package:mobile/core/services/openhab_power_meter_service.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 import 'package:mobile/core/services/app_notification_service.dart';
+import 'package:mobile/core/services/push_service.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -56,9 +57,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _selectedRoom = 0;
   String _selectedCameraGroup = 'Semua';
 
-  // ── Nama item OpenHAB untuk data energi ────────────────────────
-  // PENTING: cek betul nama item ini persis sama dengan yang ada
-  // di server openHAB kamu (case-sensitive). Kalau beda, ganti di sini.
   static const _itemEnergyToday     = 'pow_test_mqtt_Energy_Today';
   static const _itemEnergyYesterday = 'pow_test_mqtt_Energy_Yesterday';
 
@@ -84,11 +82,6 @@ String get _greeting {
   return 'Good Evening';
 }
 
-// Ambil dari _ctrl (item openHAB, di-update real-time lewat SSE),
-// bukan lewat polling HTTP manual terpisah — mencegah dua sumber data
-// yang bisa nggak sinkron untuk item MQTT yang sama.
-  // ── Data power meter dari OpenHabPowerMeterService (sumber yang sama
-  // dengan energy_page.dart). Dijumlahkan dari semua meter 1-fasa. ──
   final _meterSvc = OpenHabPowerMeterService.instance;
 
   Iterable<PowerMeterData> get _meters =>
@@ -132,17 +125,16 @@ void initState() {
   super.initState();
   WidgetsBinding.instance.addObserver(this);
   _ctrl.addListener(_onControllerUpdate);
-  // _ctrl.initialize() DIHAPUS — controller sudah diinisialisasi
-  // dari login_page.dart via initializeWithConfig()/resetConnection()
-  // sesuai akun yang login. Memanggilnya lagi di sini akan
-  // override balik ke config lama/default.
   _loadWeather();
 
   _startMeterService();
 
-  // Aktifkan pemantau notifikasi sejak app dibuka
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) AppNotificationService.instance.startFromContext(context);
+    if (!mounted) return;
+      AppNotificationService.instance.startFromContext(context);
+      PushService.instance.start(
+        installationId: context.read<InstallationProvider>().installationId,
+      );
   });
 
 }
@@ -167,7 +159,6 @@ void initState() {
     setState(() {});
   }
 
-  /// Nama Group lokasi ruangan terpilih ('' = All / tidak ketemu).
   String get _selectedLocationName {
     if (_selectedRoom == 0 || _selectedRoom >= _rooms.length) return '';
     final selected = _rooms[_selectedRoom].toLowerCase();
@@ -184,8 +175,6 @@ void initState() {
     final names = _ctrl.getItemsForLocation(locName).map((i) => i.name).toSet();
     return t.channels.any((c) => c.linkedItems.any(names.contains));
   }
-
-  /// Kamera hanya untuk ruangan terpilih (All = semua).
   List<OHThing> get _camerasForRoom {
     final all = _ctrl.cameraThings;
     if (_selectedRoom == 0 || _selectedRoom >= _rooms.length) return all;
@@ -194,7 +183,6 @@ void initState() {
     return all.where((t) => _cameraInLocation(t, loc)).toList();
   }
 
-  /// Unit AC sesuai ruangan yang dipilih (sebelumnya tampil di semua ruangan).
   List<OHAcUnit> get _visibleAcUnits {
     final units = _ctrl.acUnits;
     if (_selectedRoom == 0 || _selectedRoom >= _rooms.length) return units;
@@ -215,9 +203,6 @@ void initState() {
       i.isSwitch || i.isDimmer || i.type == 'Player' || i.isColor ||
       i.isContact || i.isRollershutter || i.isImage || i.isString;
 
-  /// Nama semua Item yang sudah ditampilkan di kartu AC (power, mode,
-  /// fan, setpoint, dst). Item ini disembunyikan dari grid supaya tidak
-  /// muncul dua kali — semuanya ada di halaman detail AC.
   Set<String> get _acItemNames {
     final names = <String>{};
     for (final u in _ctrl.acUnits) {
@@ -234,8 +219,6 @@ void initState() {
 
   List<OpenHABItem> get _filteredItems {
     if (!_ctrl.hasItems) return [];
-    // Sertakan juga sensor (Contact), tirai (Rollershutter), dan snapshot
-    // (Image) — sebelumnya cuma Switch/Dimmer/Player/Color yang tampil.
     final acNames = _acItemNames;
     final all = _ctrl.items
         .where((i) => _isSupportedItem(i) && !acNames.contains(i.name))
@@ -266,9 +249,6 @@ void initState() {
         .toList();
 }
 
-  /// Kelompokkan Item per perangkat (Equipment). Dipakai subtitle kartu
-  /// lama (roomGuess = awalan nama Item, mis. TV_ORCHID / Philips_Wiz)
-  /// sebagai kunci grup. Urutan kemunculan dipertahankan.
   Map<String, List<OpenHABItem>> _groupByEquipment(List<OpenHABItem> items) {
     final map = <String, List<OpenHABItem>>{};
     for (final i in items) {
@@ -1037,10 +1017,6 @@ Widget build(BuildContext context) {
       ],
     );
   }
-
-  // ── Ringkasan AC (kartu ringkas di Home) ──────────────────────
-  // Home hanya menampilkan nama, suhu ruang, mode, setpoint, dan power.
-  // Kontrol lengkap (mode, fan, +/-) ada di halaman detail.
   Widget _buildAcSummaryCard(BuildContext context, OHAcUnit unit) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isOn = _ctrl.getItem(unit.powerItem)?.isOn ?? false;
@@ -1124,9 +1100,6 @@ Widget build(BuildContext context) {
       ),
     );
   }
-
-  /// Halaman detail AC: power, mode, setpoint, suhu aktual, fan speed.
-  /// IP/diagnostik ada di bagian "Informasi teknis" (tertutup default).
   void _showAcDetail(BuildContext context, OHAcUnit unit) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
@@ -1165,8 +1138,6 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Halaman detail perangkat: semua fungsi (kontrol + nilai) milik satu
-  /// perangkat, dengan informasi teknis dipisah di bagian bawah.
   void _showEquipmentDetail(BuildContext context, String key) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
@@ -1203,9 +1174,6 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Daftar ringkas satu baris per fungsi (bukan kartu besar), dipecah:
-  /// "Kontrol utama" selalu terbuka; switch alarm/deteksi dilipat
-  /// supaya tidak memenuhi layar.
   List<Widget> _buildEquipmentSections(
       BuildContext context, List<OpenHABItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1329,10 +1297,6 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Bagian "Informasi teknis" — tertutup secara default supaya tidak
-  /// mendominasi. Isinya nama Item, tipe, dan state mentah untuk
-  /// diagnostik. (IP address ditambahkan di sini begitu tersedia dari
-  /// Thing — lihat catatan di bawah.)
   Widget _buildTechInfo(BuildContext context, List<OpenHABItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? Colors.white60 : const Color(0xFF71717A);
@@ -1449,12 +1413,6 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Baris info tambahan: suhu ruang aktual & humidity (kalau Item-nya
-  /// ada), plus status device mentah dari MQTT LWT. Baris ini otomatis
-  /// nyusut/hilang kalau Item-nya nggak ke-link di openHAB.
-  /// openHAB pakai literal string "NULL"/"UNDEF" buat Item yang belum
-  /// pernah dapet update state — itu bukan data valid, jadi harus
-  /// dianggap "belum ada" di UI, bukan ditampilkan mentah-mentah.
   bool _ohHasValue(String? s) =>
       s != null && s.isNotEmpty && s.toUpperCase() != 'NULL' && s.toUpperCase() != 'UNDEF';
 
@@ -1593,12 +1551,6 @@ Widget build(BuildContext context) {
       child: Center(child: child),
     );
   }
-
-  /// Selector Mode & Fan — dikontrol lewat channel Number (command) dan
-  /// ditampilkan pakai channel String "State" (nama mode/fan asli dari
-  /// device, bukan cuma angka 1-5/1-4 mentah). Range 1-5 (mode) dan 1-4
-  /// (fan) sesuai definisi channel di Thing template MQTT AC ini — kalau
-  /// ada unit AC lain dengan range beda, sesuaikan konstanta ini.
   Widget _buildAcModeFanSelectors(BuildContext context, OHAcUnit unit) {
     if (unit.modeItem == null && unit.fanItem == null) {
       return const SizedBox.shrink();
@@ -1726,10 +1678,6 @@ Widget build(BuildContext context) {
           ),
         );
       }
-
-      // Satu kartu per perangkat. Perangkat dengan banyak fungsi tampil
-      // sebagai ringkasan yang bisa diklik; perangkat dengan satu fungsi
-      // tetap memakai kartu kontrol langsung.
       final groups = _groupByEquipment(displayItems).entries.toList();
 
       return GridView.builder(
@@ -1777,18 +1725,10 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Kamera muncul otomatis dari Things binding IP Camera (thingTypeUID
-  /// diawali "ipcamera:") — TANPA perlu bikin Item/set category manual,
-  /// mirip pola MQTT: app selalu ngomong ke openHAB, bukan ke sumber
-  /// aslinya (di sini: server file milik binding IP Camera).
   Widget _buildCameraSection(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cameras = _camerasForRoom;
     if (cameras.isEmpty) return const SizedBox.shrink();
-
-    // Grup diambil dari field "location" Thing (diisi lewat openHAB UI,
-    // sama seperti field yang dipakai openHAB sendiri buat kelompokin
-    // Things). Thing tanpa location dikelompokkan ke 'Lainnya'.
     final groups = <String>{
       for (final t in cameras) _cameraGroupLabel(t),
     }.toList()
@@ -1828,9 +1768,6 @@ Widget build(BuildContext context) {
     );
   }
 
-  /// Label grup Thing kamera lewat Semantic Model (lihat
-  /// OpenHABController.locationForThing) — fallback 'Lainnya' kalau
-  /// Item di balik channel-nya belum masuk Group Location manapun.
   String _cameraGroupLabel(OHThing thing) =>
       _ctrl.locationForThing(thing) ?? 'Lainnya';
 
@@ -2196,7 +2133,6 @@ Widget build(BuildContext context) {
         return GestureDetector(
           onTap: () {
             if (i == 0) {
-              // Sudah/kembali di Home — pastikan stack bersih ke root.
               Navigator.popUntil(context, (route) => route.isFirst);
               setState(() => _selectedTab = i);
               return;
@@ -2242,8 +2178,6 @@ Widget build(BuildContext context) {
 }
 }
 
-/// Status aktif sebuah Item — logika sama dengan _OpenHABDeviceCard._isActive,
-/// dipakai juga untuk menghitung ringkasan per perangkat.
 bool _itemIsActive(OpenHABItem item) {
   if (item.isSwitch) return item.isOn;
   if (item.isDimmer) return (item.numericValue ?? 0) > 0;
@@ -2276,8 +2210,6 @@ FaIconData _iconForKey(String? key) {
   }
 }
 
-/// Baris ringkas satu fungsi di halaman detail perangkat: ikon, nama,
-/// lalu switch (untuk Switch) atau nilai + panah (untuk kontrol lain).
 class _CompactItemRow extends StatelessWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -2345,9 +2277,6 @@ class _CompactItemRow extends StatelessWidget {
   }
 }
 
-/// Kartu ringkasan satu perangkat (Equipment) yang punya banyak fungsi:
-/// nama, ikon, jumlah fungsi aktif, dan satu kontrol utama (power).
-/// Tap kartu membuka halaman detail berisi semua kontrol dan nilai.
 class _EquipmentSummaryCard extends StatelessWidget {
   final String name;
   final List<OpenHABItem> items;
@@ -2371,9 +2300,6 @@ class _EquipmentSummaryCard extends StatelessWidget {
     }
     return _iconForKey(items.first.iconKey);
   }
-
-  /// Kontrol utama: Switch yang labelnya mengandung "power", atau
-  /// Switch pertama kalau tidak ada.
   OpenHABItem? get _primarySwitch {
     final switches = items.where((i) => i.isSwitch).toList();
     if (switches.isEmpty) return null;
@@ -2517,10 +2443,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
       default:            return FontAwesomeIcons.powerOff;
     }
   }
-
-  /// Parse brightness (komponen ke-3) dari state HSB "H,S,B" milik Item
-  /// tipe Color. Dipakai untuk state label & status aktif — mengikuti
-  /// format state Color item standar openHAB.
   double? _colorBrightness(String? state) {
     if (state == null) return null;
     final parts = state.split(',');
@@ -2567,12 +2489,8 @@ class _OpenHABDeviceCard extends StatelessWidget {
     if (item.isDimmer) return (item.numericValue ?? 0) > 0;
     if (item.isColor) return (_colorBrightness(item.state) ?? 0) > 0;
     if (item.type == 'Player') return item.state?.toUpperCase() == 'PLAY';
-    // Contact (sensor pintu/jendela): OPEN dianggap "aktif" — konsisten
-    // dengan konvensi status openHAB.
     if (item.isContact) return item.state?.toUpperCase() == 'OPEN';
-    // Rollershutter: konvensi openHAB posisi 0=terbuka, 100=tertutup penuh.
     if (item.isRollershutter) return (item.numericValue ?? 100) < 100;
-    // Camera/Image: read-only, tidak ada konsep on/off.
     return false;
   }
 
@@ -2623,7 +2541,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
         builder: (_) => _CameraViewerDialog(item: item, ctrl: ctrl),
       );
     }
-    // Contact: sensor read-only, sengaja tidak ada aksi tap.
   }
 
   @override
@@ -2667,7 +2584,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Icon + State label ──────────────────────────────────
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -2685,8 +2601,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
             ),
 
             const Spacer(),
-
-            // ── Device name ─────────────────────────────────────────
             Text(
               item.label,
               maxLines: 2,
@@ -2700,8 +2614,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
             ),
 
             const SizedBox(height: 2),
-
-            // ── Room name ───────────────────────────────────────────
             Text(
               item.roomGuess,
               maxLines: 1,
@@ -2715,8 +2627,6 @@ class _OpenHABDeviceCard extends StatelessWidget {
             ),
 
             const SizedBox(height: 6),
-
-            // ── Bottom pill ─────────────────────────────────────────
             if (item.isDimmer || item.type == 'Player' || item.isColor || item.isRollershutter ||
                 item.isString ||
                 (!item.isSwitch && (item.isImage || item.isCamera)))
@@ -2983,8 +2893,6 @@ class _ColorSheetState extends State<_ColorSheet> {
     _brightness = hsb[2];
   }
 
-  /// Parse state HSB "H,S,B" milik Item tipe Color (format standar
-  /// openHAB). Fallback ke putih penuh kalau state belum ada/tidak valid.
   List<double> _parseHsb(String? state) {
     if (state == null) return [0, 0, 100];
     final parts = state.split(',');
@@ -3001,8 +2909,6 @@ class _ColorSheetState extends State<_ColorSheet> {
         1.0, _hue, _saturation / 100, _brightness > 0 ? 1.0 : 0.25,
       ).toColor();
 
-  /// Kirim command dalam format HSBType openHAB: "H,S,B" (bukan ON/OFF
-  /// atau angka biasa — command mapping khusus tipe Color).
   void _sendHsb() {
     final cmd = '${_hue.toStringAsFixed(0)},'
         '${_saturation.toStringAsFixed(0)},'
@@ -3160,7 +3066,7 @@ class _RollershutterSheet extends StatefulWidget {
 }
 
 class _RollershutterSheetState extends State<_RollershutterSheet> {
-  late double _position; // 0 = terbuka penuh, 100 = tertutup penuh (konvensi openHAB)
+  late double _position;
 
   @override
   void initState() {
@@ -3338,14 +3244,6 @@ class _RollerButton extends StatelessWidget {
   }
 }
 
-/// Dialog kamera bergaya widget Video openHAB — kartu gelap dengan label
-/// dan tombol play bulat di tengah. Belum ada integrasi video player
-/// sungguhan (butuh package terpisah — video_player/webview untuk
-/// MJPEG/HLS), jadi tap play menampilkan status apa adanya, bukan
-/// pura-pura berhasil putar.
-/// Wrapper: item Camera (category "Camera", type String/Image) langsung
-/// pakai state-nya sendiri sebagai URL video (channel hlsUrl/mjpegUrl/
-/// imageUrl openHAB biasanya memang berisi URL siap pakai di state-nya).
 class _CameraPlayerDialog extends StatelessWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -3364,9 +3262,6 @@ class _CameraPlayerDialog extends StatelessWidget {
     return _VideoPlayerDialog(label: label, videoUrl: url, httpHeaders: ctrl.authHeaders);
   }
 }
-
-/// Dialog fallback kalau URL video belum/tidak valid — tetap gaya sama
-/// (kartu gelap + label), tapi dengan pesan jelas alih-alih pura-pura.
 class _VideoUnavailableDialog extends StatelessWidget {
   final String label;
   final String reason;
@@ -3426,29 +3321,16 @@ class _VideoUnavailableDialog extends StatelessWidget {
   }
 }
 
-/// Dialog video player HLS sungguhan (video_player + hlsUrl dari binding
-/// IP Camera). Mulai dari tampilan poster (gelap + tombol play, mirip
-/// widget Video openHAB) — begitu ditekan, baru mulai inisialisasi &
-/// memutar stream. Kalau gagal (URL invalid/stream mati), tampilkan
-/// pesan error yang jelas, bukan pura-pura berhasil.
 class _VideoPlayerDialog extends StatefulWidget {
   final String label;
   final String videoUrl;
-  /// Dijalankan sebelum mulai memutar (mis. nyalain channel startStream
-  /// binding IP Camera). Return false kalau channel/Item startStream-nya
-  /// tidak ditemukan — dipakai untuk kasih pesan error yang lebih spesifik
-  /// ketimbang "gagal memutar video" generik. Opsional — biar widget ini
-  /// tetap reusable buat kasus tanpa Thing (item Camera biasa yang
-  /// state-nya langsung URL).
+
   final Future<bool> Function()? onBeforePlay;
-  /// Header Authorization yang sama dipakai request REST openHAB lain —
-  /// tanpa ini, request stream ke server openHAB yang butuh autentikasi
-  /// akan selalu kena 401 walau URL dan stream-nya sendiri sudah benar.
+
   final Map<String, String> httpHeaders;
   const _VideoPlayerDialog({
   required this.label,
   required this.videoUrl,
-  // ignore: unused_element_parameter
   this.onBeforePlay,
   this.httpHeaders = const {},
 });
@@ -3478,11 +3360,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
           });
           return;
         }
-        // FFmpeg butuh waktu buka koneksi RTSP + probe stream + generate
-        // manifest .m3u8/.mjpeg pertama kali dipicu — durasinya beda-beda
-        // tiap kamera/jaringan (bisa 2 detik, bisa >10 detik), jadi delay
-        // TETAP tidak reliable. Sebagai gantinya, poll URL manifestnya
-        // sampai server benar-benar siap (HTTP 200) atau timeout.
         final ready = await _waitUntilStreamReady(widget.videoUrl, widget.httpHeaders);
         if (!mounted) return;
         if (!ready) {
@@ -3514,10 +3391,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
     }
   }
 
-  /// Poll URL manifest/stream sampai server balas 200 (artinya FFmpeg
-  /// sudah selesai generate file), dicoba tiap 1.5 detik sampai
-  /// [maxWait] tercapai. HEAD request dulu kalau server tidak izinkan
-  /// HEAD (405/501), fallback ke GET biasa.
   Future<bool> _waitUntilStreamReady(
     String url,
     Map<String, String> headers, {
@@ -3538,7 +3411,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
         }
         if (res.statusCode == 200) return true;
       } catch (_) {
-        // belum siap / server belum reachable, coba lagi
       }
       await Future.delayed(interval);
     }
@@ -3650,9 +3522,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
                                   fontFamily: 'Inter', fontSize: 12,
                                   color: Colors.white54)),
                           const SizedBox(height: 10),
-                          // URL yang beneran dicoba — biar bisa di-copy dan
-                          // dites manual di browser/VLC buat mastiin ini
-                          // masalah di app atau di server/binding kamera.
                           GestureDetector(
                             onTap: () {
                               Clipboard.setData(ClipboardData(text: widget.videoUrl));
@@ -3706,9 +3575,6 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   }
 }
 
-/// Dialog viewer snapshot kamera (item Image). Bukan live-streaming
-/// (RTSP/ONVIF) — hanya menampilkan snapshot terakhir dari state item,
-/// dengan tombol refresh untuk polling ulang lewat controller.
 class _CameraViewerDialog extends StatefulWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -3829,16 +3695,6 @@ class _CameraViewerDialogState extends State<_CameraViewerDialog> {
   }
 }
 
-
-/// Kontrol remote D-pad untuk Item String yang berfungsi sebagai channel
-/// command tombol (mis. "rcButton" binding LG webOS). Kode tombol yang
-/// dikirim persis mengikuti daftar resmi binding LG webOS.
-///
-/// Tiap tombol dicek dulu lewat [OpenHABItem.supportsCommand] — kalau
-/// server melaporkan daftar command yang didukung (commandOptions) dan
-/// kode tombol ini TIDAK ada di daftar itu, tombolnya disembunyikan.
-/// Kalau server tidak melaporkan batasan apapun (commandOptions kosong),
-/// semua tombol ditampilkan (default aman, lihat OpenHABItem.supportsCommand).
 class _RemoteControlSheet extends StatelessWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -3884,10 +3740,6 @@ class _RemoteControlSheet extends StatelessWidget {
       );
     }
 
-    // Kalau server melaporkan commandOptions tapi TIDAK SATUPUN dari
-    // kode remote yang kita tahu ada di daftar itu, D-pad bakal kosong
-    // total — kasih fallback ke kotak command generik daripada nampilin
-    // sheet kosong yang membingungkan.
     const knownCodes = ['UP','DOWN','LEFT','RIGHT','ENTER','BACK','HOME','EXIT',
         'PLAY','PAUSE','STOP','RED','GREEN','YELLOW','BLUE'];
     final anySupported = item.commandOptions.isEmpty ||
@@ -3981,14 +3833,6 @@ class _RemoteControlSheet extends StatelessWidget {
   }
 }
 
-/// Kontrol generik untuk Item String yang bukan remote button (mis.
-/// channel "input"/"soundField" pada binding Sony, atau "appLauncher"
-/// pada LG webOS) — kotak teks bebas, karena nilai yang diterima
-/// spesifik per model/binding dan tidak ada daftar baku universal.
-///
-/// Kalau server MELAPORKAN daftar commandOptions (mis. beberapa
-/// binding expose ini juga untuk channel non-tombol), pilihan itu
-/// ditampilkan sebagai chip cepat di atas kotak teks.
 class _StringCommandSheet extends StatefulWidget {
   final OpenHABItem item;
   final OpenHABController ctrl;
@@ -4143,10 +3987,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   void _send(String command) {
     widget.ctrl.sendCommand(widget.item.name, command);
     final cmd = command.toUpperCase();
-    // Hanya PLAY/PAUSE representasi state Player yang valid.
-    // NEXT/PREVIOUS/STOP adalah command transport, bukan state — jangan
-    // dipaksa jadi _currentState, biar tidak salah tampil "Idle" padahal
-    // masih Playing. State asli datang lewat _onCtrlUpdate.
     if (cmd == 'PLAY' || cmd == 'PAUSE') {
       setState(() => _currentState = cmd);
     }
@@ -4154,7 +3994,6 @@ class _PlayerSheetState extends State<_PlayerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // Player sheet keeps its dark, immersive look in both themes (by design).
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
       decoration: const BoxDecoration(

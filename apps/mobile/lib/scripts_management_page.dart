@@ -108,7 +108,7 @@ class ScriptsService {
 
   Future<List<OHScript>> getScripts() async {
     final res = await _client
-        .get(_uri('/rules'), headers: headers)
+        .get(_uri('/rules?tags=Script'), headers: headers)
         .timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}: ${res.body}');
     final list = jsonDecode(res.body) as List;
@@ -118,11 +118,7 @@ class ScriptsService {
         .toList();
   }
 
-  bool _isScriptRule(OHScript s) {
-    if (s.actions.isEmpty) return false;
-    final t = (s.actions.first['type'] as String? ?? '').toLowerCase();
-    return t.contains('script') || t.contains('blockly');
-  }
+  bool _isScriptRule(OHScript s) => s.tags.contains('Script');
 
   Future<OHScript> createScript({
     required String label,
@@ -133,12 +129,13 @@ class ScriptsService {
   }) async {
     final uid      = 'script_${DateTime.now().millisecondsSinceEpoch}';
     final mimeType = _mimeType(language);
+    final allTags  = {'Script', ...tags}.toList();
 
     final payload = {
       'uid': uid,
       'name': label,
       'description': description,
-      'tags': tags,
+      'tags': allTags,
       'visibility': 'VISIBLE',
       'triggers': [],
       'conditions': [],
@@ -168,9 +165,6 @@ class ScriptsService {
       try {
         return OHScript.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
       } catch (_) {
-        // Response tidak sesuai skema OHScript (mis. server hanya balas body
-        // kosong/berbeda) — bukan bug, fallback ke objek lokal di bawah sudah
-        // cukup karena kita sudah tahu semua field dari payload yang dikirim.
       }
     }
 
@@ -183,7 +177,7 @@ class ScriptsService {
       script: scriptContent,
       enabled: true,
       status: 'IDLE',
-      tags: tags,
+      tags: allTags,
       actions: [
         {
           'id': '1',
@@ -314,10 +308,6 @@ class _ScriptsManagementPageState extends State<ScriptsManagementPage>
   }
 
   Future<void> _initAndLoad() async {
-    // Sama seperti fix di add_thing_page.dart/rules_management_page.dart —
-    // baca kredensial dari InstallationProvider (sistem baru/Firestore),
-    // bukan OpenHABConfig (storage lama, sudah tidak ditulisi lagi sejak
-    // migrasi) — itu penyebab 401 "Authentication required" sebelumnya.
     if (_ctrl.serverUrl.isEmpty) {
       if (mounted) {
         setState(() => _errorMsg =
@@ -505,8 +495,6 @@ class _ScriptsManagementPageState extends State<ScriptsManagementPage>
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Scripts Management');
     }

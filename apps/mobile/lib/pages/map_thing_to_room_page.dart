@@ -9,11 +9,6 @@ import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 import 'package:mobile/core/widget/access_denied_view.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Konstanta semantic model
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Kelas Equipment openHAB -> label Indonesia.
 const Map<String, String> kEquipmentTags = {
   'Lightbulb': 'Lampu',
   'WallSwitch': 'Saklar',
@@ -27,7 +22,6 @@ const Map<String, String> kEquipmentTags = {
   'Sensor': 'Sensor',
 };
 
-/// Tag Point (Control / Measurement / Status) berdasarkan tipe Item.
 List<String> _pointTags(String itemType) {
   final base = itemType.split(':').first;
   switch (base) {
@@ -75,10 +69,6 @@ String _unique(String base, Set<String> taken) {
   return '${base}_$i';
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Model lokal
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _Room {
   final String name;
   final String label;
@@ -86,14 +76,14 @@ class _Room {
 }
 
 class _ChannelRow {
-  final String uid; // thingUID:channelId
+  final String uid; 
   final String shortId;
   final String label;
   final String itemType;
-  final bool mappable; // trigger channel (tanpa itemType) tidak bisa di-link
+  final bool mappable; 
   bool alreadyLinked;
   bool selected;
-  String? existingItem; // null = buat Item baru
+  String? existingItem; 
   final TextEditingController nameCtrl = TextEditingController();
 
   _ChannelRow({
@@ -108,20 +98,8 @@ class _ChannelRow {
 }
 
 enum _EquipMode { create, existing, none }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Halaman wizard
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Alur: pilih Channel -> pilih Ruangan (Location) -> pilih/buat Equipment
-/// -> simpan (buat Item + link Channel + masukkan ke semantic model).
-/// Hasilnya langsung muncul di Floorplan karena Floorplan membaca semantic
-/// model yang sama. `Navigator.pop(context, true)` kalau ada yang tersimpan.
 class MapThingToRoomPage extends StatefulWidget {
   final OHThing thing;
-
-  /// Nama (name, bukan label) Location yang dipilih awal — dipakai saat
-  /// dibuka dari Floorplan supaya ruangan langsung terpilih.
   final String? initialLocationName;
 
   const MapThingToRoomPage({
@@ -224,8 +202,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
     }
   }
 
-  // ── Helper data ────────────────────────────────────────────────────────────
-
   Set<String> get _takenNames => _items.map((e) => e.name).toSet();
 
   List<MappingItem> get _roomEquipment => _items
@@ -236,7 +212,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
           i.tags.any(kEquipmentTags.containsKey))
       .toList();
 
-  /// Jika ruangan sudah punya Equipment, default ke "pilih yang ada".
   void _syncEquipmentMode() {
     if (_equipMode == _EquipMode.existing &&
         !_roomEquipment.any((e) => e.name == _existingEquip)) {
@@ -252,7 +227,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
       ..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  /// Nama Item final per baris (otomatis, atau ketikan user).
   Map<_ChannelRow, String> _plannedNames() {
     final out = <_ChannelRow, String>{};
     if (_roomName == null) return out;
@@ -269,9 +243,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
     }
     return out;
   }
-
-  // ── Aksi ───────────────────────────────────────────────────────────────────
-
   Future<void> _createRoom() async {
     final c = TextEditingController();
     final label = await showDialog<String>(
@@ -365,8 +336,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
           groupNames: [_roomName!],
         );
         parent = eqName;
-        // Kalau ada channel yang gagal lalu user coba lagi, pakai Equipment ini
-        // (jangan membuat duplikat).
         _equipMode = _EquipMode.existing;
         _existingEquip = eqName;
         _items = [
@@ -417,7 +386,7 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
       if (mounted) setState(() => _items = fresh);
     } catch (_) {}
     try {
-      await _ctrl.loadItems(); // supaya Floorplan langsung memuat Item baru
+      await _ctrl.loadItems(); 
     } catch (_) {}
 
     if (!mounted) return;
@@ -437,8 +406,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
       setState(() => _error = 'Sebagian gagal:\n${failures.join('\n')}');
     }
   }
-
-  // ── UI ─────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -813,10 +780,6 @@ class _MapThingToRoomPageState extends State<MapThingToRoomPage> {
         ),
       );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Entry point dari Floorplan: pilih Thing dulu, baru buka wizard.
-// ─────────────────────────────────────────────────────────────────────────────
 
 Future<bool?> openThingMapper(BuildContext context,
     {String? locationName}) async {

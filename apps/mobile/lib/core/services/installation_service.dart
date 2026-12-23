@@ -18,10 +18,6 @@ class _CredentialCipher {
     final encrypted = encrypter.encrypt(plain, iv: iv);
     return '${iv.base64}:${encrypted.base64}';
   }
-
-  /// Dekripsi. Kalau formatnya tidak sesuai (mis. data lama sebelum fitur
-  /// enkripsi ini ada) atau gagal decrypt, kembalikan nilai aslinya apa
-  /// adanya — supaya tidak crash & tidak diam-diam menghilangkan data lama.
   static String? decryptText(String? stored) {
     if (stored == null || stored.isEmpty) return stored;
     final parts = stored.split(':');

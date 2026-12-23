@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import 'package:mobile/core/controllers/openhab_controller.dart';
 import 'package:mobile/core/providers/installation_provider.dart';
 
-/// Ringkasan Item untuk kebutuhan pemetaan (bukan model utama aplikasi).
 class MappingItem {
   final String name;
   final String label;
@@ -33,10 +32,6 @@ class MappingItem {
       );
 }
 
-/// Service kecil khusus pemetaan Thing -> Channel -> Item -> Location/Equipment.
-///
-/// Sengaja berdiri sendiri (tidak mengubah OpenHABManagementService) supaya
-/// aman ditambahkan. Auth memakai pola yang sama dengan FloorPlanPage.
 class OpenHABMappingService {
   final String baseUrl;
   final Map<String, String> _headers;
@@ -70,8 +65,6 @@ class OpenHABMappingService {
     throw Exception('$what gagal (HTTP ${r.statusCode})$body');
   }
 
-  /// Semua Item (ringkas) — dipakai untuk cek nama bentrok, daftar Equipment,
-  /// dan pilihan "pakai Item yang sudah ada".
   Future<List<MappingItem>> fetchItems() async {
     final r = await http
         .get(
@@ -87,7 +80,6 @@ class OpenHABMappingService {
         .toList();
   }
 
-  /// Buat / timpa Item. Dipakai untuk Group (Location/Equipment) maupun Point.
   Future<void> putItem({
     required String name,
     required String type,

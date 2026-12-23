@@ -146,7 +146,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                               installationId: targetInstallation,
                             );
                             if (ctx.mounted) Navigator.pop(ctx);
-                            await _loadInstallationIds(); // refresh dropdown
+                            await _loadInstallationIds(); 
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(isCreatingNew

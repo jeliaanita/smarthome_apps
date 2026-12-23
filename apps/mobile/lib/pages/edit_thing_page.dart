@@ -5,12 +5,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import 'package:mobile/core/utils/responsive_utils.dart';
 
-/// Halaman Edit Thing.
-///
-/// Hanya label dan parameter konfigurasi yang bisa diubah. UID sengaja
-/// dikunci (read-only) karena openHAB memakai UID sebagai identitas Thing —
-/// mengubah UID sama saja membuat Thing baru dan meninggalkan Thing lama
-/// sebagai data yatim (duplikasi).
 class EditThingPage extends StatefulWidget {
   final OHThing thing;
   const EditThingPage({super.key, required this.thing});
@@ -48,8 +42,6 @@ class _EditThingPageState extends State<EditThingPage> {
     super.dispose();
   }
 
-  /// Bersihkan pesan error dari prefix teknis ("Exception: ", dsb)
-  /// supaya pesan yang tampil ke user lebih akurat & mudah dibaca.
   String _cleanError(Object e) {
     return e.toString().replaceFirst(
         RegExp(r'^(OpenHABException|Exception):\s*'), '');
@@ -75,8 +67,7 @@ class _EditThingPageState extends State<EditThingPage> {
 
         final paramType = (param['type'] as String? ?? 'TEXT').toUpperCase();
         final options    = param['options'] as List<dynamic>? ?? const [];
-        // Nilai saat ini diambil dari konfigurasi Thing yang tersimpan,
-        // fallback ke defaultValue param kalau belum pernah di-set.
+
         final currentValue = currentConfig.containsKey(name)
             ? currentConfig[name]
             : param['defaultValue'];
@@ -131,8 +122,6 @@ class _EditThingPageState extends State<EditThingPage> {
           }
         }
       });
-
-      // UID tidak pernah diubah di sini — mencegah duplikasi Thing.
       await _mgmt.updateThing(
         uid: widget.thing.uid,
         label: _labelCtrl.text.trim(),
@@ -156,8 +145,6 @@ class _EditThingPageState extends State<EditThingPage> {
           ),
         );
         await Future.delayed(const Duration(milliseconds: 600));
-        // pop(true) → parent (ThingsManagementPage) memuat ulang dari server,
-        // supaya yang ditampilkan adalah state yang benar-benar tersimpan.
         if (mounted) Navigator.pop(context, true);
       }
     } catch (e) {
@@ -166,11 +153,6 @@ class _EditThingPageState extends State<EditThingPage> {
       if (mounted) setState(() => _submitting = false);
     }
   }
-
-  /// Hapus Thing setelah konfirmasi. Relasi Item/widget yang terhubung ke
-  /// Thing ini tidak dihapus otomatis oleh method ini — openHAB akan
-  /// menangani unlink channel; Item itu sendiri tetap ada (tidak yatim
-  /// secara struktural, hanya kehilangan link ke channel Thing yang dihapus).
   Future<void> _deleteThing() async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final label = widget.thing.label.isNotEmpty ? widget.thing.label : widget.thing.uid;
@@ -235,7 +217,6 @@ class _EditThingPageState extends State<EditThingPage> {
           ),
         );
         await Future.delayed(const Duration(milliseconds: 600));
-        // pop(true) → parent (ThingsManagementPage) memuat ulang dari server.
         if (mounted) Navigator.pop(context, true);
       }
     } catch (e) {
@@ -561,8 +542,6 @@ class _EditThingPageState extends State<EditThingPage> {
   }
 }
 
-/// Sama seperti _ConfigField di add_thing_page.dart — dipisah di sini karena
-/// privasi Dart bersifat per-file, bukan per-class.
 class _EditConfigField {
   final Map<String, dynamic> meta;
   TextEditingController? controller;

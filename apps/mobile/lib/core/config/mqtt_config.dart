@@ -1,8 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Penyimpanan konfigurasi broker MQTT, mengikuti pola yang sama persis
-/// dengan OpenHABConfig supaya konsisten dengan konfigurasi server openHAB.
-// ignore: avoid_classes_with_only_static_members
+/// Penyimpanan konfigurasi broker MQTT
+
 class MqttConfig {
   static const _keyBroker    = 'mqtt_broker_host';
   static const _keyPort      = 'mqtt_broker_port';
@@ -13,8 +12,6 @@ class MqttConfig {
   static const _keyTopicData = 'mqtt_topic_data';
   static const _keyTopicLwt  = 'mqtt_topic_lwt';
 
-  // Default mengikuti konfigurasi lama, supaya upgrade dari versi
-  // sebelumnya tidak mendadak kehilangan data sebelum user setting ulang.
   static const defaultBroker    = 'broker.emqx.io';
   static const defaultPort      = 1883;
   static const defaultWsPort    = 8083;

@@ -3,24 +3,11 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
-/// Dialog video player HLS sungguhan (video_player + hlsUrl dari binding
-/// IP Camera). Mulai dari tampilan poster (gelap + tombol play, mirip
-/// widget Video openHAB) — begitu ditekan, baru mulai inisialisasi &
-/// memutar stream. Kalau gagal (URL invalid/stream mati), tampilkan
-/// pesan error yang jelas, bukan pura-pura berhasil.
 class VideoPlayerDialog extends StatefulWidget {
   final String label;
   final String videoUrl;
-  /// Dijalankan sebelum mulai memutar (mis. nyalain channel startStream
-  /// binding IP Camera). Return false kalau channel/Item startStream-nya
-  /// tidak ditemukan — dipakai untuk kasih pesan error yang lebih spesifik
-  /// ketimbang "gagal memutar video" generik. Opsional — biar widget ini
-  /// tetap reusable buat kasus tanpa Thing (item Camera biasa yang
-  /// state-nya langsung URL).
+
   final Future<bool> Function()? onBeforePlay;
-  /// Header Authorization yang sama dipakai request REST openHAB lain —
-  /// tanpa ini, request stream ke server openHAB yang butuh autentikasi
-  /// akan selalu kena 401 walau URL dan stream-nya sendiri sudah benar.
   final Map<String, String> httpHeaders;
  const VideoPlayerDialog({
   super.key,
@@ -228,9 +215,6 @@ class _VideoPlayerDialogState extends State<VideoPlayerDialog> {
                                   fontFamily: 'Inter', fontSize: 12,
                                   color: Colors.white54)),
                           const SizedBox(height: 10),
-                          // URL yang beneran dicoba — biar bisa di-copy dan
-                          // dites manual di browser/VLC buat mastiin ini
-                          // masalah di app atau di server/binding kamera.
                           GestureDetector(
                             onTap: () {
                               Clipboard.setData(ClipboardData(text: widget.videoUrl));

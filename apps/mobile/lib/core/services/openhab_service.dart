@@ -11,20 +11,6 @@ class OpenHABService {
   String? _apiToken;
   final Duration _timeout = const Duration(seconds: 10);
 
-  // ⚠️ FIX: sebelumnya semua request pakai fungsi top-level http.get()/
-  // http.post(), yang MEMBUAT KONEKSI TCP+TLS BARU dari nol setiap kali
-  // dipanggil lalu langsung menutupnya lagi — tidak ada keep-alive/reuse
-  // koneksi sama sekali. Di jaringan mobile dengan latency lumayan, biaya
-  // handshake ini bisa ratusan ms sampai >1 detik PER REQUEST, dan kalau
-  // ada beberapa request berurutan di satu halaman, semuanya numpuk jadi
-  // "loading lama banget tapi akhirnya jalan" — persis gejala yang
-  // dilaporkan, muncul random di semua halaman karena memang semua halaman
-  // pakai pola yang sama.
-  //
-  // Fix: satu instance http.Client() dipakai ulang terus untuk semua
-  // request di service ini, supaya koneksi TCP+TLS ke server yang sama
-  // bisa dipakai berkali-kali (HTTP keep-alive) alih-alih connect ulang
-  // tiap kali.
   final http.Client _client = http.Client();
 
   String get baseUrl => _baseUrl;
@@ -57,11 +43,6 @@ class OpenHABService {
     return headers;
   }
 
-  /// Header Authorization saja (tanpa Content-Type/Accept JSON yang gak
-  /// relevan) — dipakai untuk request non-REST-API, contohnya video
-  /// player yang minta stream HLS/MJPEG langsung ke file server openHAB.
-  /// Tanpa ini, request video tidak membawa kredensial sama sekali dan
-  /// akan selalu kena 401 kalau server openHAB butuh autentikasi.
   Map<String, String> get authHeaders {
     if (_apiToken != null && _apiToken!.isNotEmpty) {
       return {'Authorization': 'Bearer $_apiToken'};
@@ -257,18 +238,6 @@ class OpenHABService {
     }
   }
 
-  /// ⚠️ FIX: sebelumnya stream ini tidak punya heartbeat/idle-timeout sama
-  /// sekali. Kalau koneksi diam-diam putus (mis. NAT timeout di jaringan
-  /// seluler memotong koneksi tanpa kirim sinyal close resmi — sangat umum
-  /// terjadi), stream ini akan hang selamanya menunggu data yang tidak akan
-  /// pernah datang: tidak error, tidak close, jadi reconnect logic di
-  /// OpenHABController._startRealTimeUpdates() (yang cuma listen ke
-  /// `onError`) tidak pernah ke-trigger. Real-time update berhenti diam-diam
-  /// dan satu-satunya cara "sembuh" adalah restart manual app (force close).
-  ///
-  /// Sekarang: kalau tidak ada data SAMA SEKALI (bahkan bukan event valid,
-  /// cukup ada byte apapun masuk) selama 60 detik, dianggap koneksi macet →
-  /// paksa error supaya pemanggil melakukan reconnect otomatis.
   Stream<Map<String, dynamic>> streamEvents({String? itemFilter}) {
     late StreamController<Map<String, dynamic>> controller;
     http.Client? client;

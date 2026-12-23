@@ -81,30 +81,25 @@ class _ThingInfo {
   const _ThingInfo(this.label, this.location);
 }
 
-/// Service notifikasi global. Panggil [startFromContext] sekali setelah
-/// login/terhubung ke openHAB (mis. di initState HomePage).
 class AppNotificationService extends ChangeNotifier
     with WidgetsBindingObserver {
   AppNotificationService._();
   static final AppNotificationService instance = AppNotificationService._();
 
-  /// Pasang di MaterialApp: scaffoldMessengerKey: AppNotificationService.messengerKey
   static final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
-  /// Dipanggil saat banner "Lihat" atau notifikasi sistem diketuk.
   VoidCallback? onOpen;
 
-  // ── Pengaturan (tersimpan) ────────────────────────────────────────────────
   bool enabled = true;
   bool notifyOffline = true;
   bool notifyAlarm = true;
   bool notifyInbox = true;
-  bool notifyStateChange = false; // default mati: terlalu berisik
+  bool notifyStateChange = false; 
 
-  /// Nama item → batas maksimum. Notifikasi sekali saat nilai melewati batas.
+  String scriptNotifyItem = 'App_Notification';
+
   final Map<String, double> maxThresholds = {};
 
-  /// Item yang namanya cocok + bernilai ON/OPEN/ALARM dianggap alarm aktif.
   RegExp alarmPattern = RegExp(
     r'(alarm|smoke|fire|gas|leak|flood|intrusion|siren)',
     caseSensitive: false,
@@ -113,7 +108,7 @@ class AppNotificationService extends ChangeNotifier
   // ── State ─────────────────────────────────────────────────────────────────
   final List<AppNotif> items = [];
   final Set<String> _seen = {};
-  final Set<String> _active = {}; // kondisi bermasalah yang sudah diberitahukan
+  final Set<String> _active = {}; 
   final Map<String, _ThingInfo> _things = {};
   final Map<String, DateTime> _lastStateNotif = {};
   final List<AppNotif> _pendingAlerts = [];
@@ -153,14 +148,32 @@ class AppNotificationService extends ChangeNotifier
     return h;
   }
 
+  bool _waitingConnect = false;
+
   Future<void> startFromContext(BuildContext context) async {
     final provider = context.read<InstallationProvider>();
     final ctrl = OpenHABController.instance;
-    if (!ctrl.isConnected) return;
-    await start(
-      serverUrl: () => ctrl.serverUrl,
-      headers: () async => buildHeaders(provider.config),
-    );
+
+    Future<void> go() => start(
+          serverUrl: () => ctrl.serverUrl,
+          headers: () async => buildHeaders(provider.config),
+        );
+
+    if (ctrl.isConnected) {
+      await go();
+      return;
+    }
+
+    if (_waitingConnect || _started) return;
+    _waitingConnect = true;
+    void listener() {
+      if (!ctrl.isConnected) return;
+      ctrl.removeListener(listener);
+      _waitingConnect = false;
+      go();
+    }
+
+    ctrl.addListener(listener);
   }
 
   Future<void> start({
@@ -205,7 +218,6 @@ class AppNotificationService extends ChangeNotifier
     _lifecycle = state;
      _log('lifecycle -> $state');   
     if (state == AppLifecycleState.resumed && _started) {
-      // Kejar kejadian yang terlewat saat app di latar belakang.
       _poll();
       _connectSSE();
     }
@@ -213,7 +225,7 @@ class AppNotificationService extends ChangeNotifier
 
   Future<void> refresh() => _poll();
 
-  // ── Aksi dari UI ──────────────────────────────────────────────────────────
+  // Aksi dari UI
   void markRead(AppNotif n) {
     if (n.isRead) return;
     n.isRead = true;
@@ -240,7 +252,7 @@ class AppNotificationService extends ChangeNotifier
     _saveTimer = Timer(const Duration(milliseconds: 500), _savePrefsNow);
   }
 
-  // ── Persistensi ───────────────────────────────────────────────────────────
+  // Persistensi 
   Future<void> _loadPrefs() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -301,7 +313,7 @@ class AppNotificationService extends ChangeNotifier
     }
   }
 
-  // ── Polling ───────────────────────────────────────────────────────────────
+  // ── Polling 
   Future<http.Response?> _get(String path) async {
     final base = _serverUrl();
     if (base == null || base.isEmpty) return null;
@@ -309,6 +321,7 @@ class AppNotificationService extends ChangeNotifier
       final res = await http
           .get(Uri.parse('$base$path'), headers: await _headers())
           .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) _log('GET $path -> HTTP ${res.statusCode}');
       return res.statusCode == 200 ? res : null;
     } catch (e) {
       _log('GET $path gagal: $e');
@@ -319,6 +332,7 @@ class AppNotificationService extends ChangeNotifier
   Future<void> _poll() async {
     await _pollThings();
     await _pollInbox();
+    await _pollScriptNotif();
     _flushAlerts();
     _changed();
   }
@@ -343,7 +357,6 @@ class AppNotificationService extends ChangeNotifier
               uid, status, e['statusInfo']?['description'] as String?);
         }
       }
-      // Perangkat yang sudah pulih: izinkan notifikasi lagi jika bermasalah.
       _active.removeWhere((k) =>
           k.startsWith('thing|') && !problemUids.contains(k.split('|')[1]));
     } catch (e) {
@@ -365,9 +378,9 @@ class AppNotificationService extends ChangeNotifier
     }
   }
 
-  // ── Pemicu notifikasi ─────────────────────────────────────────────────────
+  //  Pemicu notifikasi 
   void _raiseThingIssue(String uid, String status, String? detail) {
-    if (!_active.add('thing|$uid|$status')) return; // sudah diberitahu
+    if (!_active.add('thing|$uid|$status')) return; 
     final info = _things[uid];
     final label = info?.label ?? uid;
     final loc = (info?.location?.isNotEmpty ?? false) ? ' · ${info!.location}' : '';
@@ -397,8 +410,84 @@ class AppNotificationService extends ChangeNotifier
         time: DateTime.now(),
         thingUID: uid,
       ),
-      // Saat pertama kali dipasang, jangan banjiri pengguna dengan inbox lama.
       alert: notifyInbox && !_firstRun,
+    );
+  }
+
+  // ── Notifikasi yang dipicu SCRIPT openHAB ────────────────────────────────
+  String _lastScriptRaw = '';
+  DateTime? _lastScriptAt;
+
+  Future<void> _pollScriptNotif() async {
+
+    final res = await _get('/rest/items/$scriptNotifyItem');
+    if (res == null) {
+      _log('catch-up script: Item $scriptNotifyItem tidak terbaca');
+      return;
+    }
+    try {
+      final state = (jsonDecode(res.body) as Map)['state']?.toString() ?? '';
+      _raiseScriptNotif(state, fromPoll: true);
+    } catch (e) {
+      _log('catch-up script: parse gagal: $e');
+    }
+  }
+
+  void _raiseScriptNotif(String raw, {bool fromPoll = false}) {
+    raw = raw.trim();
+    _log('script notif (poll=$fromPoll): ${raw.length > 80 ? raw.substring(0, 80) : raw}');
+    if (raw.isEmpty || raw == 'NULL' || raw == 'UNDEF') return;
+
+    var title = 'Notifikasi';
+    var message = raw;
+    String? device, location, id;
+    var critical = false;
+
+    try {
+      final j = jsonDecode(raw);
+      if (j is Map) {
+        title = (j['title'] ?? title).toString();
+        message = (j['message'] ?? j['body'] ?? '').toString();
+        device = j['device']?.toString();
+        location = j['location']?.toString();
+        id = j['id']?.toString();
+        final level = (j['level'] ?? '').toString().toLowerCase();
+        critical = level == 'critical' || level == 'alarm' || level == 'error';
+      }
+    } catch (_) {
+      final i = raw.indexOf('|');
+      if (i > 0) {
+        title = raw.substring(0, i).trim();
+        message = raw.substring(i + 1).trim();
+      }
+    }
+
+    final hasId = id != null && id.isNotEmpty;
+    if (fromPoll && !hasId) return; 
+
+    final now = DateTime.now();
+    if (hasId) {
+      if (!_seen.add('script|$id')) return; 
+    } else if (raw == _lastScriptRaw &&
+        _lastScriptAt != null &&
+        now.difference(_lastScriptAt!) < const Duration(seconds: 5)) {
+      return; 
+    }
+    _lastScriptRaw = raw;
+    _lastScriptAt = now;
+
+    final where = [device, location]
+        .where((e) => e != null && e.isNotEmpty)
+        .join(' · ');
+    _add(
+      AppNotif(
+        id: 'script|${now.millisecondsSinceEpoch}',
+        type: critical ? AppNotifType.alarm : AppNotifType.info,
+        title: title,
+        subtitle: where.isEmpty ? message : '$where — $message',
+        time: now,
+      ),
+      alert: !(fromPoll && _firstRun),
     );
   }
 
@@ -484,7 +573,7 @@ class AppNotificationService extends ChangeNotifier
     if (alert && enabled) _pendingAlerts.add(n);
   }
 
-  // ── SSE ───────────────────────────────────────────────────────────────────
+  // ── SSE 
   Future<void> _closeSSE() async {
     await _sseSub?.cancel();
     _sseSub = null;
@@ -505,11 +594,21 @@ class AppNotificationService extends ChangeNotifier
       final uri = Uri.parse(
         '$base/rest/events'
         '?topics=openhab/items/*/statechanged'
+        ',openhab/items/$scriptNotifyItem/state'
+        ',openhab/items/$scriptNotifyItem/command'
         ',openhab/things/*/statuschanged'
         ',openhab/inbox/*',
       );
       final req = http.Request('GET', uri)..headers.addAll(await _headers());
+
+      req.headers['Accept'] = 'text/event-stream';
       final resp = await client.send(req);
+      if (resp.statusCode != 200) {
+        _log('SSE ditolak: HTTP ${resp.statusCode}');
+        _scheduleReconnect();
+        return;
+      }
+      _log('SSE tersambung');
       _retry = 0;
       _sseSub = resp.stream
           .transform(utf8.decoder)
@@ -529,7 +628,7 @@ class AppNotificationService extends ChangeNotifier
   void _scheduleReconnect() {
     if (!_started) return;
     _reconnectTimer?.cancel();
-    final secs = (5 * (1 << _retry.clamp(0, 4))).clamp(5, 60); // 5..60 dtk
+    final secs = (5 * (1 << _retry.clamp(0, 4))).clamp(5, 60); 
     _retry++;
     _reconnectTimer = Timer(Duration(seconds: secs), _connectSSE);
   }
@@ -551,11 +650,20 @@ class AppNotificationService extends ChangeNotifier
       final type = json['type'] as String? ?? '';
       final parts = topic.split('/');
 
-      if (type == 'ItemStateChangedEvent') {
+      if (type == 'ItemStateChangedEvent' ||
+          type == 'ItemStateEvent' ||
+          type == 'ItemCommandEvent') {
         final payload = jsonDecode(json['payload'] as String) as Map;
         final name = parts.length > 2 ? parts[2] : '';
         if (name.isEmpty) return;
-        _raiseItemState(name, payload['value']?.toString() ?? '');
+        final value = payload['value']?.toString() ?? '';
+        if (name == scriptNotifyItem) {
+          _raiseScriptNotif(value);
+        } else if (type == 'ItemStateChangedEvent') {
+          _raiseItemState(name, value);
+        } else {
+          return;
+        }
       } else if (type == 'ThingStatusInfoChangedEvent') {
         final payload = jsonDecode(json['payload'] as String) as List;
         final uid = parts.length > 2 ? parts[2] : '';
@@ -580,10 +688,9 @@ class AppNotificationService extends ChangeNotifier
     }
   }
 
-  // ── Tampilan: banner (foreground) / notifikasi sistem (background) ───────
   Future<void> _initLocalNotifications() async {
     try {
-      // initialize (sekitar baris 585)
+
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -610,7 +717,7 @@ class AppNotificationService extends ChangeNotifier
     _pendingAlerts.clear();
 
     if (list.length > 3) {
-      // Ringkas agar tidak membanjiri pengguna.
+
       _surface(
         AppNotif(
           id: 'summary|${DateTime.now().millisecondsSinceEpoch}',

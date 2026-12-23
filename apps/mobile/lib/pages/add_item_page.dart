@@ -86,8 +86,6 @@ class _AddItemPageState extends State<AddItemPage> {
     }
   }
 
-  /// Bersihkan pesan error dari prefix teknis ("Exception: ", dsb)
-  /// supaya pesan yang tampil ke user lebih akurat & mudah dibaca.
   String _cleanError(Object e) {
     return e.toString().replaceFirst(
         RegExp(r'^(OpenHABException|Exception):\s*'), '');
@@ -96,8 +94,7 @@ class _AddItemPageState extends State<AddItemPage> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Guard tambahan: cegah PUT diam-diam menimpa item lama kalau daftar
-    // nama sempat berubah setelah form pertama kali divalidasi.
+
     final trimmedName = _nameCtrl.text.trim();
     if (_existingItemNames.contains(trimmedName)) {
       setState(() => _errorMsg =
@@ -121,7 +118,7 @@ class _AddItemPageState extends State<AddItemPage> {
         tags:       _selectedTags,
       );
       if (success && mounted) {
-        _ctrl.refresh(); // sinkronkan Items/Groups (mis. unit AC baru) di semua halaman
+        _ctrl.refresh(); 
         _showSuccessSnack();
         await Future.delayed(const Duration(milliseconds: 600));
         if (mounted) Navigator.pop(context, true);
@@ -153,8 +150,7 @@ class _AddItemPageState extends State<AddItemPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Guard app-level: openHAB tidak tahu konsep role di app ini,
-    // jadi ini satu-satunya lapisan proteksi untuk halaman admin-only.
+
     if (!context.watch<RoleProvider>().isAdmin) {
       return const AccessDeniedView(featureName: 'Add Item');
     }

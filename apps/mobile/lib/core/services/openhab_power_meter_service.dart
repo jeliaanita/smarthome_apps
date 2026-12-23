@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:mobile/core/models/power_meter_3phase_data.dart';
 import 'package:mobile/core/models/power_meter_data.dart';
 
-/// URL + kredensial openHAB untuk semua service power meter. Diisi SEKALI
-/// (dari InstallationProvider) oleh halaman Energy.
 class OpenHabEndpoint {
   static final OpenHabEndpoint instance = OpenHabEndpoint._();
   OpenHabEndpoint._();
@@ -37,11 +35,10 @@ class OpenHabEndpoint {
   }
 }
 
-/// Satu meter 3 fasa hasil discovery otomatis dari openHAB.
 class PowerMeterDevice {
   final String thingUid;
   final String label;
-  final Map<String, String> channelToItem; // channelId -> nama Item
+  final Map<String, String> channelToItem; 
   const PowerMeterDevice(this.thingUid, this.label, this.channelToItem);
 }
 
@@ -49,16 +46,11 @@ class PowerMeterSnapshot {
   final PowerMeterDevice device;
   final PowerMeter3PhaseData data;
 
-  /// Terakhir kali ADA nilai yang berubah. Dipakai untuk deteksi stale —
-  /// bukan waktu polling (polling jalan terus walau datanya macet).
   final DateTime lastChange;
   const PowerMeterSnapshot(
       {required this.device, required this.data, required this.lastChange});
 }
 
-/// Satu meter 1 fasa hasil discovery. [keyToItem] memakai kunci logis:
-/// power, voltage, current, frequency, pf, energyTotal, energyToday,
-/// energyYesterday, status.
 class SinglePhaseDevice {
   final String thingUid;
   final String label;
@@ -74,10 +66,6 @@ class SinglePhaseSnapshot {
       {required this.device, required this.data, required this.lastChange});
 }
 
-/// Jalur data power meter (1 fasa & 3 fasa): openHAB REST API saja.
-/// Tidak ada broker/topic MQTT dan tidak ada UID Thing di-hardcode.
-/// Thing mana pun yang channel-nya mengikuti konvensi (voltage_phase_a,
-/// active_power_total, ...) otomatis dikenali sebagai power meter.
 class OpenHabPowerMeterService with WidgetsBindingObserver {
   static final OpenHabPowerMeterService instance = OpenHabPowerMeterService._();
   OpenHabPowerMeterService._();
@@ -100,7 +88,7 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
   Timer? _timer;
   bool _polling = false;
 
-  // ── Hemat CPU/baterai/jaringan ──────────────────────────────────────
+  // ── Hemat CPU/baterai/jaringan 
   Duration _interval = const Duration(seconds: 3);
   String _runningUrl = '';
   bool _observing = false;
@@ -113,7 +101,7 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
 
   bool get _isRunning => _timer?.isActive ?? false;
 
-  /// Berhenti polling saat app di background, lanjut saat kembali aktif.
+  /// Berhenti polling saat app di background, lanjut saat kembali aktif
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -134,9 +122,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
   Map<String, SinglePhaseSnapshot> get singleSnapshots => _singleLast;
   List<SinglePhaseDevice> get singleDevices => _singleDevices;
 
-  /// Aman dipanggil berkali-kali (tiap halaman memanggilnya di initState):
-  /// kalau sudah berjalan untuk server yang sama, tidak membuat timer baru
-  /// dan tidak discovery ulang.
   Future<void> start({Duration interval = const Duration(seconds: 3)}) async {
     if (!_ep.isConfigured) {
       debugPrint('OpenHabPowerMeterService: OpenHabEndpoint belum di-configure()');
@@ -149,7 +134,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
     if (_isRunning && _runningUrl == _ep.baseUrl) return;
 
     if (_runningUrl != _ep.baseUrl) {
-      // Server berganti → buang data server lama.
       _devices = [];
       _singleDevices = [];
       _last = {};
@@ -167,7 +151,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
 
   void _startTimer() {
     _timer?.cancel();
-    // Cek ulang meter baru kira-kira tiap 60 detik.
     final rediscoverEvery = (60000 ~/ _interval.inMilliseconds).clamp(1, 1000);
     _timer = Timer.periodic(_interval, (_) async {
       if (++_tick % rediscoverEvery == 0) await discoverMeters();
@@ -191,8 +174,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
         if (t['UID'] != null) t['UID'] as String: (t['label'] ?? t['UID']).toString(),
     };
   }
-
-  // Konvensi 1 fasa: dikenali dari channelId ATAU akhiran nama Item.
   static const _singleAliases = <String, List<String>>{
     'power': ['activepower', 'power'],
     'voltage': ['voltage', 'volt'],
@@ -227,7 +208,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
     return best;
   }
 
-  /// Cari semua power meter. Panggil ulang (pull-to-refresh) kalau ada meter baru.
   Future<void> discoverMeters() async {
     try {
       final res = await _client
@@ -251,7 +231,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
             PowerMeterDevice(e.key, labels[e.key] ?? e.key, e.value),
       ]..sort((a, b) => a.label.compareTo(b.label));
 
-      // Thing non-3-fasa: coba kenali sebagai meter 1 fasa.
       final threePhase = _devices.map((d) => d.thingUid).toSet();
       final singles = <SinglePhaseDevice>[];
       for (final e in byThing.entries) {
@@ -264,7 +243,7 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
         if (_singleRequired.every(map.containsKey)) {
           singles.add(SinglePhaseDevice(e.key, labels[e.key] ?? e.key, map));
         } else if (map.length >= 2) {
-          // (dilewati tanpa log berulang — bukan error)
+ 
         }
       }
       singles.sort((a, b) => a.label.compareTo(b.label));
@@ -280,7 +259,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
     }
   }
 
-  // State openHAB bisa "230.5 V" (QuantityType) — ambil angka depannya saja.
   static final _num = RegExp(r'^\s*-?\d+(\.\d+)?([eE][-+]?\d+)?');
   static double _parse(String? raw) {
     if (raw == null) return 0;
@@ -288,18 +266,14 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
     return m == null ? 0 : double.tryParse(m.group(0)!.trim()) ?? 0;
   }
 
-  /// Paksa polling sekarang (mis. tombol refresh di UI).
   Future<void> refresh() => _pollOnce();
 
   Future<void> _pollOnce() async {
     if (_polling) return;
     _polling = true;
     try {
-      // Tanpa meter: jangan discovery tiap 3 dtk — rediscovery sudah dijadwalkan
-      // tiap 60 dtk oleh timer.
-      if (_devices.isEmpty && _singleDevices.isEmpty) return;
 
-      // 2 request untuk berapa pun jumlah meter.
+      if (_devices.isEmpty && _singleDevices.isEmpty) return;
       final thingsRes = await _client
           .get(Uri.parse('${_ep.baseUrl}/rest/things?summary=true'),
               headers: _ep.headers)
@@ -389,9 +363,6 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
       }
       _singleLast = sOut;
 
-      // Kabari UI HANYA kalau ada perubahan (atau heartbeat 15 dtk untuk
-      // deteksi stale). Sebelumnya emit tiap 3 dtk → Home/Floor Plan/Energy
-      // rebuild terus walau data sama.
       final emitSig = [
         ...out.entries.map((e) =>
             '${e.key}:${_signature[e.key]}:${e.value.data.deviceOnline}'),
@@ -408,7 +379,7 @@ class OpenHabPowerMeterService with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!_errorEmitted) debugPrint('OpenHabPowerMeterService: poll error — $e');
-      if (_errorEmitted) return; // sudah ditandai offline, jangan emit berulang
+      if (_errorEmitted) return; 
       _errorEmitted = true;
       _last = {
         for (final e in _last.entries)

@@ -13,12 +13,6 @@ import 'package:mobile/core/models/power_meter_data.dart';
 import 'package:mobile/core/services/openhab_power_meter_service.dart';
 import 'energy_3phase_page.dart';
 
-/// Entry point publik — dipanggil dari nav yang sudah ada (`EnergyPage()`),
-/// tidak perlu diubah di tempat lain. Di dalamnya sekarang berupa halaman
-/// yang bisa digeser kiri-kanan antar tipe meter (1-phase, 3-phase, dst).
-///
-/// Tab dibuat otomatis dari meter yang ditemukan di openHAB — tidak ada
-/// daftar meter yang ditulis di kode.
 class EnergyPage extends StatefulWidget {
   const EnergyPage({super.key});
 
@@ -38,15 +32,15 @@ class _EnergyPageState extends State<EnergyPage> {
   final PageController _pageController = PageController();
   StreamSubscription? _meterSub;
   String _tabKey = '';
-  int _phaseIndex = 0; // index di dalam _groups
+  int _phaseIndex = 0; 
 
-  // Meter hasil discovery openHAB, dikelompokkan per tipe.
+  // Meter hasil discovery openHAB
   List<SinglePhaseDevice> _singles = [];
   List<PowerMeterDevice> _threes = [];
-  String? _selSingle; // thingUid meter 1 fasa yang sedang dibuka
-  String? _selThree; // thingUid meter 3 fasa yang sedang dibuka
+  String? _selSingle; 
+  String? _selThree; 
 
-  /// Segmen switcher: hanya tipe yang punya meter.
+  /// Segmen switcher
   List<_PhaseKind> get _groups => [
         if (_singles.isNotEmpty) _PhaseKind.one,
         if (_threes.isNotEmpty) _PhaseKind.three,
@@ -55,7 +49,7 @@ class _EnergyPageState extends State<EnergyPage> {
   @override
   void initState() {
     super.initState();
-    // Konfigurasi openHAB diisi SEKALI di sini, lalu service jalan.
+    
     final config = context.read<InstallationProvider>().config;
     OpenHabEndpoint.instance.configure(
       baseUrl: config?.openhabUrl ?? '',
@@ -139,8 +133,6 @@ class _EnergyPageState extends State<EnergyPage> {
                           color: isDark ? Colors.white54 : Colors.black45),
                     ),
                   )
-                // Status bar sudah ditangani switcher di atas, jadi SafeArea
-                // di dalam tiap halaman tidak boleh menambah jarak lagi.
                 : MediaQuery.removePadding(
                     context: context,
                     removeTop: true,
@@ -156,9 +148,8 @@ class _EnergyPageState extends State<EnergyPage> {
     );
   }
 
-  // ── Switcher utama: 1 Phase | 3 Phase ───────────────────────────────────
+  // ── Switcher utama: 1 Phase | 3 Phase 
   Widget _buildPhaseSwitcher(bool isDark, List<_PhaseKind> groups) {
-    // Cuma ada 1 tipe meter -> switcher tidak perlu.
     if (groups.length <= 1) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.all(4),
@@ -196,7 +187,7 @@ class _EnergyPageState extends State<EnergyPage> {
     );
   }
 
-  // ── Isi satu tipe: (pemilih meter kalau > 1) + halaman meter terpilih ───
+
   Widget _buildGroup(_PhaseKind kind, bool isDark) {
     final isOne = kind == _PhaseKind.one;
     final refs = isOne
@@ -215,7 +206,7 @@ class _EnergyPageState extends State<EnergyPage> {
 
     return Column(
       children: [
-        // Pemilih meter hanya muncul kalau tipe ini punya lebih dari 1 meter.
+
         if (refs.length > 1)
           SizedBox(
             height: 40,
@@ -266,9 +257,6 @@ class _EnergyPageState extends State<EnergyPage> {
   }
 }
 
-/// Konten asli halaman Energy 1-Phase (sebelumnya bernama `EnergyPage`).
-/// Semua logic/UI di bawah ini TIDAK diubah sama sekali — cuma nama class-nya
-/// yang di-private-kan karena sekarang dibungkus oleh `EnergyPage` di atas.
 class _Energy1PhaseView extends StatefulWidget {
   final SinglePhaseDevice device;
   const _Energy1PhaseView({super.key, required this.device});
@@ -280,13 +268,10 @@ class _Energy1PhaseView extends StatefulWidget {
 class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
   String _selectedPeriod = 'Today';
   PowerMeterData _data = const PowerMeterData();
-  bool _serverReachable = false; // REST openHAB terjangkau
+  bool _serverReachable = false; 
   StreamSubscription? _dataSub;
   Timer? _staleCheckTimer;
 
-  /// Kapan data live terakhir kali diperbarui (dari MQTT push ATAU dari
-  /// polling openHAB items) — dipakai untuk label "Last update" dan
-  /// deteksi stale (data berhenti mengalir walau koneksi masih "connected").
   DateTime? _lastUpdate;
 
   static const _staleThreshold = Duration(seconds: 90);
@@ -294,10 +279,6 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
   bool get _isStale =>
       _lastUpdate == null || DateTime.now().difference(_lastUpdate!) > _staleThreshold;
 
-  /// Status keseluruhan data live, dalam satu sumber kebenaran — dipakai
-  /// konsisten di semua tempat (appbar, badge, dll) alih-alih tiap tempat
-  /// nyimpulin sendiri dari _serverReachable/_data.deviceOnline secara
-  /// terpisah (itu penyebab sebelumnya statusnya kelihatan berantakan).
   _LiveStatus get _liveStatus {
     if (!_serverReachable) return _LiveStatus.offline;
     if (!_data.deviceOnline) return _LiveStatus.offline;
@@ -328,10 +309,6 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
     return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
   }
 
-  /// Warna indikator berdasarkan KONDISI nilai (hijau normal, kuning
-  /// peringatan, merah kritis) — pakai threshold yang sama persis dengan
-  /// _computeAlarms(), supaya warna di kartu dan pesan alarm selalu
-  /// konsisten (satu sumber kebenaran, bukan didefinisikan dua kali).
   Color _voltageColor() {
     if (_voltage <= 0) return const Color(0xFF71717A);
     if (_voltage < _voltMin || _voltage > _voltMax) return const Color(0xFFF59E0B);
@@ -366,7 +343,7 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
   double get _frequency   => _data.freq;
   double get _pf          => _data.pf;
 
-  // ── Alarm thresholds (sumber 1-phase, standar rumah tangga) ─────────────
+  //  Alarm thresholds (sumber 1-phase, standar rumah tangga) 
   static const double _voltMin    = 200;
   static const double _voltMax    = 240;
   static const double _freqMin    = 49.5;
@@ -448,14 +425,10 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
       setState(() {
         _data = s.data;
         _serverReachable = true;
-        // Waktu NILAI terakhir berubah, bukan waktu polling.
         _lastUpdate = s.lastChange;
       });
     });
-    // Re-evaluasi status stale secara berkala walau tidak ada data baru
-    // masuk — tanpa ini, badge "Data tidak diperbarui" tidak akan pernah
-    // muncul otomatis kalau device berhenti kirim data (tidak ada trigger
-    // setState lain yang membuat _isStale dievaluasi ulang).
+
     _staleCheckTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
@@ -511,7 +484,7 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
     );
   }
 
-  // ── Alarm Banner ───────────────────────────────────────────────────────────
+  //  Alarm Banner 
 
   Widget _buildAlarmBanner(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -565,12 +538,11 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
     );
   }
 
-  // ── AppBar ─────────────────────────────────────────────────────────────────
+  // ── AppBar
 
   Widget _buildAppBar(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xCC18181B);
-    // Sama persis dengan header halaman 3 fasa: tombol back, NAMA METER, badge status.
     return Row(children: [
       GestureDetector(
         onTap: () => Navigator.maybePop(context),
@@ -597,11 +569,6 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
     ]);
   }
 
-  /// Badge status tunggal — pengganti 2 titik kecil sebelumnya yang nyaris
-  /// tak terlihat dan gak jelas mana yang "device" mana yang "koneksi".
-  /// Sekarang: satu label teks jelas (Online/Offline/Data tidak
-  /// diperbarui) + jam update terakhir, sumber kebenarannya satu
-  /// (_liveStatus), konsisten dengan warna yang dipakai di kartu metrik.
   Widget _buildStatusBadge(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = _liveStatusColor;
@@ -622,7 +589,7 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
     );
   }
 
-  // ── Total Energy Header ────────────────────────────────────────────────────
+  //  Total Energy Header
 
   Widget _buildTotalEnergyHeader(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1109,7 +1076,7 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
         color: isDark ? const Color(0xFF3F3F46) : const Color(0xFFE3E3E3));
   }
 
-  // ── Data Logger (riwayat dari openHAB Persistence) ──────────────────────
+  // ── Data Logger (riwayat dari openHAB Persistence) 
   static const _loggerSeries = <LoggerSeries>[
     LoggerSeries(id: 'power', label: 'Daya Aktif', unit: 'kW', scale: 0.001,
         icon: Icons.bolt_rounded, color: Color(0xFFFFA500)),
@@ -1127,7 +1094,6 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
         icon: Icons.power_settings_new_rounded, activeLabel: 'ON', inactiveLabel: 'OFF'),
   ];
 
-  // id series = kunci logis (power, voltage, ...) -> Item milik meter INI.
   late final LoggerFetcher _loggerFetcher = openHabLoggerFetcher(
     baseUrl: () => OpenHabEndpoint.instance.baseUrl,
     headers: () => OpenHabEndpoint.instance.headers,
@@ -1168,8 +1134,7 @@ class _Energy1PhaseViewState extends State<_Energy1PhaseView> {
           return GestureDetector(
             onTap: () {
               if (isSelected) return;
-              // Kembali ke root (Home) dulu, baru push tujuan — supaya
-              // hasil navigasi konsisten berapapun dalamnya stack saat ini.
+
               Navigator.popUntil(context, (route) => route.isFirst);
               if (i == 2) {
                 Navigator.push(context,

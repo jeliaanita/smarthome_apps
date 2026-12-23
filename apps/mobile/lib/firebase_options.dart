@@ -47,11 +47,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBytdlSKpyDkPC9qvdOLliP6mafHc6ZzrI',
-    appId: '1:403758366529:ios:47a09cb3ec4b6480dbebc0',
+    appId: '1:403758366529:ios:579467fd4c7684c1dbebc0',
     messagingSenderId: '403758366529',
     projectId: 'philoin-23067',
     storageBucket: 'philoin-23067.firebasestorage.app',
-    iosBundleId: 'com.paditech.mobile',
-    iosClientId: '403758366529-smjmomdsaukl77vc2707r8sthpjhd164.apps.googleusercontent.com', 
+    iosBundleId: 'com.paditech.philoin',
+    iosClientId: '403758366529-44pv8it8t9m9mmssd8d3i6biqjhekheq.apps.googleusercontent.com', 
   );
 }

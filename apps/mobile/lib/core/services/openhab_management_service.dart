@@ -20,7 +20,6 @@ class OHBinding {
         id: json['id'] ?? '',
         name: json['name'] ?? json['id'] ?? '',
         description: json['description'] ?? '',
-        // Default FALSE: binding yang tidak jelas statusnya jangan dianggap terpasang.
         installed: json['installed'] as bool? ?? false,
       );
 }
@@ -127,14 +126,11 @@ class OHThingType {
       );
 }
 
-
-/// Satu entri hasil Discovery (openHAB Inbox) — perangkat yang ditemukan
-/// otomatis oleh binding tapi belum jadi Thing sampai user approve.
 class OHInboxEntry {
   final String thingUID;
   final String bindingId;
   final String label;
-  final String flag; // NEW, IGNORED, PENDING
+  final String flag; 
   final Map<String, dynamic> properties;
   final String? representationProperty;
   final String? bridgeUID;
@@ -203,11 +199,6 @@ class OpenHABManagementService {
   String? _apiToken;
   final _timeout = const Duration(seconds: 15);
 
-  // ⚠️ FIX: sama seperti openhab_service.dart — pakai satu instance
-  // http.Client() dipakai ulang (connection keep-alive), bukan fungsi
-  // top-level http.get()/post() yang bikin koneksi baru tiap request.
-  // Ini penyebab "loading lama tapi akhirnya jalan" yang muncul random di
-  // banyak halaman management (Add Thing, Addon Store, dll).
   final http.Client _client = http.Client();
 
   void setBaseUrl(String url) {
@@ -244,7 +235,6 @@ Map<String, String> get _headers => {
         .toList();
   }
 
-  /// Daftar binding ID yang mendukung Discovery (misal "wiz", "hue", "mqtt").
   Future<List<String>> getDiscoveryBindings() async {
     final res = await _client
         .get(Uri.parse('$_baseUrl/rest/discovery'), headers: _headers)
@@ -253,15 +243,10 @@ Map<String, String> get _headers => {
     final data = jsonDecode(res.body) as List<dynamic>;
     return data.map((e) => e.toString()).toList();
   }
-
-  /// Memicu scan Discovery untuk satu binding. Scan berjalan async di
-  /// server — hasil baru muncul di Inbox beberapa detik kemudian.
   Future<void> startScan(String bindingId) async {
     final res = await _client
         .post(
-          Uri.parse('$_baseUrl/rest/discovery/bindings/$bindingId/scan'),
-          // Endpoint scan membalas text/plain (durasi scan dalam detik), jadi
-          // Accept: application/json ditolak openHAB dengan HTTP 406.
+          Uri.parse('$_baseUrl/rest/discovery/bindings/$bindingId/scan'),.
           headers: {
             'Accept': 'text/plain',
             if (_apiToken != null && _apiToken!.isNotEmpty)
@@ -276,7 +261,6 @@ Map<String, String> get _headers => {
     }
   }
 
-  /// Semua entri di Inbox (hasil Discovery yang belum/sudah diproses).
   Future<List<OHInboxEntry>> getInboxEntries() async {
     final res = await _client
         .get(Uri.parse('$_baseUrl/rest/inbox'), headers: _headers)
@@ -288,8 +272,6 @@ Map<String, String> get _headers => {
         .toList();
   }
 
-  /// Setujui satu entri Inbox → openHAB otomatis membuat Thing darinya.
-  /// [label] opsional, dikirim sebagai body text/plain (nama tampilan Thing).
   Future<void> approveInboxEntry(String thingUID, {String? label}) async {
     final encoded = Uri.encodeComponent(thingUID);
     final res = await _client
@@ -311,8 +293,6 @@ Map<String, String> get _headers => {
     }
   }
 
-  /// Tandai entri Inbox sebagai diabaikan (tidak muncul lagi di scan
-  /// berikutnya, tapi tidak dihapus permanen).
   Future<void> ignoreInboxEntry(String thingUID) async {
     final encoded = Uri.encodeComponent(thingUID);
     final res = await _client
@@ -377,11 +357,6 @@ Map<String, String> get _headers => {
         .toList();
   }
 
-  /// [thingTypeUID]  contoh: "mqtt:broker" atau "hue:bridge"
-  /// [uid]           optional — jika kosong openHAB generate otomatis
-  /// [label]         nama tampilan
-  /// [configuration] map parameter sesuai ThingType (misal: host, port)
-  /// [bridgeUID]     optional UID bridge (untuk Things yang perlu bridge)
   Future<OHThing> addThing({
     required String thingTypeUID,
     required String label,
@@ -484,12 +459,7 @@ Map<String, String> get _headers => {
 Future<List<OHAddon>> getAddons({String? type}) async {
   String url = '$_baseUrl/rest/addons';
   if (type != null && type.isNotEmpty) url += '?type=$type';
-  // ⚠️ FIX: baris ini sebelumnya nge-print SELURUH _headers (termasuk
-  // "Authorization: Bearer <token>" atau "Basic <base64 user:pass>") ke
-  // console log — di production ini bisa nyangkut di device log
-  // (logcat/Console.app) atau crash-reporting tool. Dihapus total, bukan
-  // cuma di-debugPrint, karena informasi ini memang tidak pernah boleh
-  // di-log dalam bentuk apapun.
+
   final res = await _client
       .get(Uri.parse(url), headers: _headers)
       .timeout(_timeout);
@@ -508,8 +478,6 @@ Future<bool> installAddon(String addonId) async {
       )
       .timeout(const Duration(seconds: 60));
 
-  // debugPrint (bukan print) — otomatis di-strip di release build, dan
-  // dipotong panjangnya biar log tidak berisi seluruh response body mentah.
   debugPrint('installAddon[$addonId] → ${res.statusCode}');
   return res.statusCode == 200 || res.statusCode == 202;
 }
@@ -526,12 +494,6 @@ Future<bool> uninstallAddon(String addonId) async {
   return res.statusCode == 200 || res.statusCode == 202;
 }
 
-  /// [type]        Switch, Dimmer, Number, String, Color, Player, dll
-  /// [name]        nama unik, hanya huruf/angka/underscore
-  /// [label]       nama tampilan (bisa pakai format "%s" atau "%.1f °C")
-  /// [category]    ikon kategori (Light, Temperature, dll)
-  /// [groupNames]  list grup/lokasi tempat item ini berada
-  /// [tags]        Semantic tags (Light, Sensor, dll)
   Future<bool> addOrUpdateItem({
   required String name,
   required String type,
@@ -685,10 +647,6 @@ Future<bool> uninstallAddon(String addonId) async {
 ];
 }
 
-/// Kategori binding secara heuristik (client-side) berdasarkan
-/// id/nama/deskripsi — openHAB sendiri tidak menyediakan field kategori
-/// baku untuk binding, jadi ini best-effort supaya daftar binding yang
-/// panjang bisa dikelompokkan & tidak perlu scroll banyak.
 extension OHBindingCategory on OHBinding {
   String get category {
     final combined = '$id $name $description'.toLowerCase();

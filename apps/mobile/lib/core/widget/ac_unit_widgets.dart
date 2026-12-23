@@ -1,5 +1,3 @@
-// Widget bersama untuk pola "ringkasan → klik → detail" (QC 09).
-// Taruh di: lib/core/widgets/ac_unit_widgets.dart
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:mobile/core/theme/app_colors.dart';

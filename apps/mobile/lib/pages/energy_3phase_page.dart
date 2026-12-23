@@ -5,11 +5,6 @@ import 'package:mobile/core/models/power_meter_3phase_data.dart';
 import 'package:mobile/core/services/openhab_power_meter_service.dart';
 import 'package:mobile/core/widget/data_logger.dart';
 
-/// Halaman Energy 3 fasa untuk SATU meter hasil discovery openHAB.
-///
-/// Sumber data: openHAB REST API saja (lihat openhab_power_meter_service.dart).
-/// Halaman ini tidak tahu topic/Thing UID apa pun — meter dikirim dari
-/// EnergyPage. Service-nya sudah di-configure() dan di-start() oleh EnergyPage.
 class Energy3PhasePage extends StatefulWidget {
   final PowerMeterDevice device;
   const Energy3PhasePage({super.key, required this.device});
@@ -20,13 +15,10 @@ class Energy3PhasePage extends StatefulWidget {
 
 class _Energy3PhasePageState extends State<Energy3PhasePage> {
   PowerMeter3PhaseData _data = const PowerMeter3PhaseData();
-  bool _connected = false; // = status Thing openHAB (ONLINE/OFFLINE)
+  bool _connected = false; 
   StreamSubscription? _dataSub;
   Timer? _staleCheckTimer;
 
-  /// Kapan data terakhir kali diterima dari stream service — dipakai untuk
-  /// deteksi stale (Thing bisa aja masih berstatus ONLINE di openHAB tapi
-  /// datanya berhenti mengalir, mis. sensor macet).
   DateTime? _lastUpdate;
   static const _staleThreshold = Duration(seconds: 90);
   bool get _isStale =>
@@ -55,8 +47,8 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
   }
 
   // Ambang batas imbalance — standar umum industri (NEMA/IEC)
-  static const double _voltImbalanceMax = 5;  // %
-  static const double _ampImbalanceMax  = 10; // %
+  static const double _voltImbalanceMax = 5;  
+  static const double _ampImbalanceMax  = 10; 
 
   @override
   void initState() {
@@ -76,12 +68,9 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
       setState(() {
         _data = s.data;
         _connected = s.data.deviceOnline;
-        // Waktu NILAI terakhir berubah, bukan waktu polling — supaya
-        // "Data tidak diperbarui" benar-benar bisa muncul.
         _lastUpdate = s.lastChange;
       });
     });
-    // Re-evaluasi status stale berkala walau tidak ada data baru masuk.
     _staleCheckTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
@@ -142,7 +131,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     );
   }
 
-  // ── AppBar ───────────────────────────────────────────────────────────────
+  // AppBar 
   Widget _buildAppBar(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xCC18181B);
@@ -187,7 +176,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]);
   }
 
-  // ── Alarm banner — cuma phase loss (sesuai requirement) ─────────────────
+  // Alarm banner 
   Widget _buildAlarmBanner(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final alarms = _computeAlarms();
@@ -247,7 +236,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
             color: isDark ? Colors.white70 : const Color(0xFF52525B)));
   }
 
-  // ── Total energi ─────────────────────────────────────────────────────────
+  //  Total energi 
   Widget _buildTotalEnergyCard(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xCC18181B);
@@ -271,7 +260,6 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]));
   }
 
-  // ── Overview: daya aktif, PF, frekuensi ─────────────────────────────────
   Widget _buildOverviewRow(BuildContext context) {
     return _cardWrap(context, child: IntrinsicHeight(child: Row(children: [
       _statItem('Active Power', '${_data.activePowerTotal.toStringAsFixed(2)} kW', const Color(0xFFF31260)),
@@ -290,7 +278,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]));
   }
 
-  // ── Tabel per-fasa: Volt L-N & Arus ──────────────────────────────────────
+  // Tabel per-fasa: Volt L-N & Arus
   Widget _buildPhaseTable(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rows = [
@@ -342,7 +330,6 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
   TextStyle _headStyle(bool isDark) => TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w500,
       fontSize: 11, color: isDark ? Colors.white54 : const Color(0xFF71717A));
 
-  // ── Tegangan antar-fasa (L-L) — dihitung dari sudut fasa ────────────────
   Widget _buildLineVoltageCard(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return _cardWrap(context, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -371,7 +358,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]));
   }
 
-  // ── Daya aktif/reaktif/apparent & PF, per fasa + total ──────────────────
+  // Daya aktif/reaktif/apparent & PF, per fasa + total 
   Widget _buildPowerPfTable(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rows = [
@@ -411,7 +398,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]));
   }
 
-  // ── Energi aktif/reaktif/apparent, per fasa + total ─────────────────────
+  // Energi aktif/reaktif/apparent, per fasa + total 
   Widget _buildEnergyTable(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rows = [
@@ -449,7 +436,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]));
   }
 
-  // ── Imbalance ────────────────────────────────────────────────────────────
+  // Imbalance 
   Widget _buildImbalanceCard(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final voltBad = _data.voltImbalancePercent > _voltImbalanceMax;
@@ -480,7 +467,7 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
     ]);
   }
 
-  // ── Data Logger (riwayat dari openHAB Persistence) ──────────────────────
+  // ── Data Logger 
   static const _loggerSeries = <LoggerSeries>[
     LoggerSeries(id: 'active_power_total', label: 'Daya Aktif', unit: 'kW',
         icon: Icons.bolt_rounded, color: Color(0xFFF31260)),
@@ -506,7 +493,6 @@ class _Energy3PhasePageState extends State<Energy3PhasePage> {
         icon: Icons.power_settings_new_rounded, activeLabel: 'ON', inactiveLabel: 'OFF'),
   ];
 
-  // channelId -> Item milik meter INI (hasil discovery /rest/links)
   late final LoggerFetcher _loggerFetcher = openHabLoggerFetcher(
     baseUrl: () => OpenHabEndpoint.instance.baseUrl,
     headers: () => OpenHabEndpoint.instance.headers,

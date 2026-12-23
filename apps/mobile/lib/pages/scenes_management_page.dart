@@ -34,6 +34,8 @@ class OHScene {
   final bool active;
   final List<Map<String, dynamic>> actions;
 
+  final bool hasForeignContent;
+
   const OHScene({
     required this.uid,
     required this.name,
@@ -45,6 +47,7 @@ class OHScene {
     required this.category,
     required this.active,
     this.actions = const [],
+    this.hasForeignContent = false,
   });
 
   factory OHScene.fromItemJson(Map<String, dynamic> json) {
@@ -66,6 +69,18 @@ class OHScene {
   factory OHScene.fromRuleJson(Map<String, dynamic> json) {
     final name = json['name'] as String? ?? json['uid'] as String? ?? '-';
     final enabled = json['enabled'] as bool? ?? true;
+    final allActions =
+        List<Map<String, dynamic>>.from(json['actions'] as List? ?? []);
+    final hasForeignAction = allActions.any((a) {
+      final type = a['type'] as String? ?? '';
+      final id = a['id'] as String? ?? '';
+      final isOurs = type == 'core.ItemCommandAction' ||
+          (type == 'script.ScriptAction' && id.startsWith('delay_'));
+      return !isOurs;
+    });
+    final hasForeign = hasForeignAction ||
+        (json['triggers'] as List? ?? const []).isNotEmpty ||
+        (json['conditions'] as List? ?? const []).isNotEmpty;
     return OHScene(
       uid: json['uid'] as String? ?? '',
       name: name,
@@ -76,9 +91,10 @@ class OHScene {
       groupNames: [],
       category: '',
       active: enabled,
-      actions: List<Map<String, dynamic>>.from(json['actions'] as List? ?? [])
+      actions: allActions
           .where((a) => a['type'] == 'core.ItemCommandAction')
           .toList(),
+      hasForeignContent: hasForeign,
     );
   }
 
@@ -93,6 +109,7 @@ class OHScene {
         category: category,
         active: active ?? this.active,
         actions: actions,
+        hasForeignContent: hasForeignContent,
       );
 }
 
@@ -154,7 +171,7 @@ class ScenesService {
       final list = jsonDecode(res.body) as List;
       return list.map((e) => OHScene.fromItemJson(e as Map<String, dynamic>)).toList();
     }
-    return [];
+    throw Exception('HTTP ${res.statusCode}');
   }
 
   Future<List<OHScene>> getScenesFromRules() async {
@@ -165,7 +182,7 @@ class ScenesService {
       final list = jsonDecode(res.body) as List;
       return list.map((e) => OHScene.fromRuleJson(e as Map<String, dynamic>)).toList();
     }
-    return [];
+    throw Exception('HTTP ${res.statusCode}');
   }
 
   Future<List<OHItem>> getAllItems() async {
@@ -204,10 +221,6 @@ class ScenesService {
       throw Exception('HTTP ${res.statusCode}');
     }
   }
-
-  /// Builds ordered rule actions. Aksi dengan delaySeconds > 0 akan
-  /// disisipi script sleep sebelum command dijalankan, sehingga urutan
-  /// dan jeda antar aksi dijalankan sesuai konfigurasi di aplikasi.
   List<Map<String, dynamic>> _buildRuleActions(List<SceneAction> actions) {
     final ruleActions = <Map<String, dynamic>>[];
     for (var i = 0; i < actions.length; i++) {
@@ -272,16 +285,18 @@ class ScenesService {
     required String name,
     required String description,
     required List<SceneAction> actions,
+    List<String> tags = const [],
+    bool enabled = true,
   }) async {
     final body = jsonEncode({
       'uid': uid,
       'name': name,
       'description': description,
-      'tags': ['Scene'],
+      'tags': {'Scene', ...tags}.toList(),
       'triggers': [],
       'conditions': [],
       'actions': _buildRuleActions(actions),
-      'enabled': true,
+      'enabled': enabled,
     });
 
     final res = await http
@@ -422,10 +437,8 @@ class _ScenesManagementPageState extends State<ScenesManagementPage>
     } catch (e) {
       _showSnack('Gagal mengaktifkan: ${_friendlyError(e)}', isError: true);
     } finally {
-      if (mounted) {
-        await Future.delayed(const Duration(seconds: 2));
-        setState(() => _activatingUids.remove(scene.uid));
-      }
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) setState(() => _activatingUids.remove(scene.uid));
     }
   }
 
@@ -551,6 +564,14 @@ class _ScenesManagementPageState extends State<ScenesManagementPage>
 
   Future<void> _openEditScene(OHScene scene) async {
     if (_svc == null || scene.type != 'rule') return;
+
+    if (scene.hasForeignContent) {
+      _showSnack(
+          'Scene ini punya trigger/aksi yang dibuat di openHAB dan tidak bisa '
+          'diedit dari app. Ubah lewat openHAB agar tidak ada yang hilang.',
+          isError: true);
+      return;
+    }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -811,8 +832,6 @@ class _ScenesManagementPageState extends State<ScenesManagementPage>
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                // Filter hanya relevan kalau ada Item bertag "Scene" dari
-                // openHAB; kalau semua Scene dibuat di app, tidak perlu.
                 if (_itemScenesCount > 0) ...[
                   _buildFilterChips(isDark),
                   const SizedBox(height: 16),
@@ -1124,8 +1143,6 @@ class _CreateSceneSheetState extends State<_CreateSceneSheet> {
   void _removeAction(int idx) => setState(() => _actions.removeAt(idx));
 
   Future<void> _save() async {
-    // Cegah dobel-tap membuat dua Scene (uid memakai timestamp, jadi
-    // dua request = dua objek Rule berbeda di openHAB).
     if (_isSaving) return;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
@@ -1148,6 +1165,8 @@ class _CreateSceneSheetState extends State<_CreateSceneSheet> {
           name: name,
           description: _descCtrl.text.trim(),
           actions: _actions,
+          tags: widget.existingScene!.tags,
+          enabled: widget.existingScene!.active,
         );
       } else {
         await widget.svc.createSceneRule(

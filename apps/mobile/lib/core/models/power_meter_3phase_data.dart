@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-/// Model data power meter 3 fasa. Diisi dari openHAB (lihat
-/// openhab_power_meter_service.dart) — tidak lagi dari payload MQTT.
+/// Model data power meter 3 fasa
+
 class PowerMeter3PhaseData {
   // Tegangan fasa-netral (V)
   final double voltA, voltB, voltC;

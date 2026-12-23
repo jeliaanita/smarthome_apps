@@ -11,10 +11,7 @@ class OpenHABItem {
   final List<String> tags;
   final String? category;
   final List<String> groupNames;
-  /// Daftar command yang benar-benar didukung item ini, dari
-  /// `commandDescription.commandOptions` REST API openHAB. KOSONG berarti
-  /// server tidak melaporkan batasan (bukan "tidak ada yang didukung") —
-  /// jadi default aman kalau kosong adalah izinkan semua command.
+
   final List<String> commandOptions;
 
   OpenHABItem({
@@ -29,8 +26,6 @@ class OpenHABItem {
     this.commandOptions = const [],
   });
 
-  /// True kalau command ini boleh dikirim ke item — dipakai untuk
-  /// menyembunyikan tombol kontrol yang tidak didukung channel/binding.
   bool supportsCommand(String command) =>
       commandOptions.isEmpty || commandOptions.contains(command.toUpperCase());
 
@@ -72,10 +67,6 @@ class OpenHABItem {
   bool get isPlayer => type == 'Player';
   bool get isImage => type == 'Image';
 
-  /// Heuristik: Item String yang namanya mengindikasikan dia adalah
-  /// channel command tombol remote (mis. "rcButton" di binding LG
-  /// webOS) — dipakai untuk memilih widget D-pad remote alih-alih
-  /// kotak teks command generik.
   bool get looksLikeRemoteButton {
     final combined = '$name $label'.toLowerCase();
     return combined.contains('button') ||
@@ -85,18 +76,11 @@ class OpenHABItem {
         (combined.contains('key') && !combined.contains('keyword'));
   }
 
-  /// Deteksi berbasis kata kunci di nama/label/category — pola yang sama
-  /// dipakai OpenHABItemIcon.iconKey di openhab_controller.dart. Item
-  /// kamera TIDAK selalu bertipe Image (kadang cuma channel snapshot yang
-  /// di-link, sisanya di-handle sebagai Thing terpisah), jadi ini dicek
-  /// terpisah dari isImage, bukan pengganti.
   bool get isCamera {
     final combined = '$name $label ${category ?? ''}'.toLowerCase();
     return combined.contains('camera') || combined.contains('cctv');
   }
 
-  /// Item Color di openHAB REST balikin state format "H,S,B"
-  /// (Hue 0-360, Saturation 0-100, Brightness 0-100), dipisah koma.
   HSVColor? get hsbColor {
     if (!isColor) return null;
     if (state == null || state == 'NULL' || state == 'UNDEF') return null;
@@ -114,10 +98,7 @@ class OpenHABItem {
       (v / 100).clamp(0, 1).toDouble(),
     );
   }
-
-  /// Item Image di openHAB REST balikin state sebagai data URI:
-  /// "data:image/jpeg;base64,....". Null kalau belum pernah ada snapshot
-  /// masuk (state NULL/UNDEF) atau formatnya tidak sesuai dugaan.
+  
   Uint8List? get imageBytes {
     if (!isImage) return null;
     if (state == null || state == 'NULL' || state == 'UNDEF') return null;
